@@ -143,6 +143,28 @@
   .lines .amt { padding-left: 1rem; text-align: right }
   .lines .all { font-weight: 700; border-top: 2px solid var(--butter-deep); padding-top: .35rem }
 
+  /* report calendar: personal chips carry your colour, shared chips carry both */
+  .cal { background: var(--paper); border-radius: 22px; padding: .6rem }
+  .cal-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 3px }
+  .wd { text-align: center; font-size: .75rem; font-weight: 500; color: var(--ink-soft); padding: .15rem 0 .3rem }
+  .cd { display: flex; flex-direction: column; gap: 2px; min-width: 0; min-height: 4.4rem; padding: 3px; border: 0; border-radius: 10px; background: var(--cream); text-align: left }
+  button.cd { cursor: pointer }
+  button.cd:hover { background: var(--butter) }
+  .cd.sel { box-shadow: inset 0 0 0 2px var(--ink) }
+  .dn { align-self: flex-start; font: 600 .8rem/1.4 var(--display); padding: 0 .3rem; border-radius: 999px }
+  .cd.today .dn { background: var(--ink); color: #fff }
+  .ce { display: flex; justify-content: space-between; gap: 3px; padding: 1px 3px 1px 7px; border-radius: 5px; font-size: .68rem; line-height: 1.35; white-space: nowrap; overflow: hidden }
+  .ce .ct { overflow: hidden; text-overflow: ellipsis }
+  .ce .ca { font-weight: 700; font-variant-numeric: tabular-nums }
+  .ce.income .ca { color: var(--green) }
+  .ce.mine, .legend .mine { background: var(--me-tint); box-shadow: inset 3px 0 var(--me) }
+  .ce.sh, .legend .sh { background: linear-gradient(90deg, var(--a-tint), var(--b-tint)); box-shadow: inset 3px 0 var(--a), inset 6px 0 var(--b) }
+  .ce.sh { padding-left: 9px }
+  .cm { font-size: .65rem; color: var(--ink-soft); padding-left: 3px }
+  .legend { display: flex; justify-content: flex-end; gap: 1rem; margin: .5rem .3rem .1rem; font-size: .8rem; color: var(--ink-soft) }
+  .legend i { display: inline-block; width: 1.5rem; height: .75rem; border-radius: 3px; margin-right: .35rem; vertical-align: -1px }
+  @media (max-width: 36rem) { .ce { justify-content: flex-end } .ce .ct { display: none } }
+
   /* scan */
   .drop { display: grid; place-items: center; gap: .2rem; text-align: center; padding: 2.25rem 1rem; margin-top: 1rem;
     border: 3px dashed var(--butter-deep); border-radius: 28px; background: var(--cream); cursor: pointer }
@@ -190,8 +212,8 @@ const DEMO = new URLSearchParams(location.search).has('demo');
 const { createClient } = await import(DEMO ? './demo-supabase.js' : 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm');
 
 // Supabase → Project Settings → API. This key is meant to be public; the RLS rules in schema.sql protect the data.
-const SUPABASE_URL = 'https://YOUR-PROJECT.supabase.co';
-const SUPABASE_KEY = 'YOUR-ANON-OR-PUBLISHABLE-KEY';
+const SUPABASE_URL = 'https://eozamzqennvooguzpvbw.supabase.co';
+const SUPABASE_KEY = 'sb_publishable_wB4u3PScA3HHEBqXmmDEZA_zP9juifK';
 const CURRENCY = 'HKD';
 const GEMINI_MODELS = ['gemini-2.5-flash', 'gemini-2.5-flash-lite'];  // tried in order when one is overloaded
 const ICON = { Bills: '🏠', Subscriptions: '📺', Entertainment: '🎬', 'Food & Drink': '🍜', Groceries: '🛒', 'Health & Wellbeing': '💊',
@@ -228,6 +250,8 @@ const field = (label, el) => h('label', { className: 'f' }, h('span', {}, label)
 const group = (label, el) => h('div', { className: 'f' }, h('span', {}, label), el);
 const money = new Intl.NumberFormat(undefined, { style: 'currency', currency: CURRENCY });
 const fmt = c => money.format(c / 100);
+const compact = new Intl.NumberFormat(undefined, { notation: 'compact', maximumFractionDigits: 1 });
+const short = v => v < 1000 ? String(Math.round(v)) : compact.format(v);  // 643, 1.3K, 25K: fits a calendar chip
 const toCents = v => Math.round(parseFloat(v) * 100);
 const today = () => new Date().toLocaleDateString('en-CA');  // local YYYY-MM-DD (toISOString would be UTC)
 const shiftMonth = (m, d) => { const [y, mo] = m.split('-').map(Number); const t = new Date(y, mo - 1 + d, 1);
@@ -275,6 +299,8 @@ async function start(user) {
   people = must(await sb.from('people').select('id,name').order('name'));
   $('nav').hidden = $('out').hidden = false;
   $('out').replaceChildren(avatar(me.id));
+  document.body.style.setProperty('--me', `var(--${tone(me.id)})`);
+  document.body.style.setProperty('--me-tint', `var(--${tone(me.id)}-tint)`);
   $('out').ariaLabel = $('out').title = `Signed in as ${name(me.id)}. Sign out`;
   route();
 }
@@ -375,6 +401,45 @@ async function entriesView(shared) {
     h('button', { className: 'fab', ariaLabel: shared ? 'Add shared entry' : 'Add entry', onclick: () => openSheet(shared, null, reload) }, '+'));
 }
 
+// ── month calendar (in the report) ──────────────────────────
+// ponytail: weeks start on Monday; read the locale's first day if anyone asks for Sunday
+function calendar(m, rows) {
+  const [y, mo] = m.split('-').map(Number);
+  const byDay = {};
+  rows.forEach(r => (byDay[r.spent_on] ||= []).push(r));
+  const detail = h('div');
+  const cells = {};
+  const pick = d => {
+    Object.values(cells).forEach(c => c.classList.toggle('sel', c === cells[d]));
+    detail.replaceChildren(h('h3', { className: 'day' }, dayName(d)),
+      h('div', { className: 'list' }, byDay[d].map(r => itemRow(r, () => openSheet(r.shared, r, reportView),
+        h('div', { className: 's' }, r.shared ? `Shared, ${name(r.paid_by)} paid` : `${r.category}, just yours`)))));
+  };
+  const chip = r => h('span', { className: `ce ${r.shared ? 'sh' : 'mine'} ${r.kind}` },
+    h('span', { className: 'ct' }, r.description || r.category),
+    h('span', { className: 'ca' }, (r.kind === 'income' ? '+' : '') + short(r.amount_cents / 100)));
+  const day = n => {
+    const d = `${m}-${String(n).padStart(2, '0')}`, list = byDay[d] || [];
+    const kids = [h('span', { className: 'dn' }, n), list.slice(0, 3).map(chip), list.length > 3 && h('span', { className: 'cm' }, `+${list.length - 3}`)];
+    const cell = list.length
+      ? h('button', { type: 'button', className: 'cd', onclick: () => pick(d),
+          ariaLabel: `${dayName(d)}: ${list.length} ${list.length === 1 ? 'entry' : 'entries'}, ${fmt(sum(list, 'expense'))} spent` }, kids)
+      : h('div', { className: 'cd' }, kids);
+    if (d === today()) cell.classList.add('today');
+    if (list.length) cells[d] = cell;
+    return cell;
+  };
+  const lead = (new Date(y, mo - 1, 1).getDay() + 6) % 7;
+  const grid = h('div', { className: 'cal-grid' },
+    [...Array(7)].map((_, i) => h('span', { className: 'wd', ariaHidden: 'true' },
+      new Date(2024, 0, 1 + i).toLocaleDateString(undefined, { weekday: 'short' }))),  // 1 Jan 2024 was a Monday
+    [...Array(lead)].map(() => h('span')),
+    [...Array(new Date(y, mo, 0).getDate())].map((_, i) => day(i + 1)));
+  if (byDay[today()]) pick(today());
+  return [h('div', { className: 'cal' }, grid,
+    h('div', { className: 'legend' }, h('span', {}, h('i', { className: 'mine' }), 'Yours'), h('span', {}, h('i', { className: 'sh' }), 'Shared'))), detail];
+}
+
 // ── month-end report ────────────────────────────────────────
 async function reportView() {
   const m = $('month').value, end = nextMonth(m);
@@ -430,6 +495,9 @@ async function reportView() {
       h('span', { className: 's' }, bal === s.bOwesA ? `for ${monthName(m)}` : `for ${monthName(m)}. With earlier months: ${owes(bal)}`),
       bal !== 0 && h('button', { className: 'btn pri', onclick: settleUp }, `Settle up ${fmt(Math.abs(bal))}`)),
     h('div', { className: 'people' }, person(a, s.aPaid, s.aShare), person(b, s.bPaid, s.bShare)),
+
+    h('h2', { className: 'sec' }, 'Month at a glance'),
+    calendar(m, month),
 
     h('h2', { className: 'sec' }, 'Who pays what'),
     shared.length ? h('div', { className: 'list' }, s.rows.map(r => itemRow(r, () => openSheet(true, r, reportView),
