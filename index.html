@@ -2,56 +2,202 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#FFF0BF">
 <title>Spending</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;700&family=Fredoka:wght@500;600&display=swap">
 <style>
-  :root { --bg:#111; --fg:#eee; --mut:#999; --line:#333; --acc:#4ade80; --red:#f87171; color-scheme:dark; font-family:system-ui,sans-serif }
-  body { margin:0; background:var(--bg); color:var(--fg) }
-  header { display:flex; gap:.75rem; align-items:center; flex-wrap:wrap; padding:.75rem 1rem; border-bottom:1px solid var(--line) }
-  nav a { color:var(--mut); text-decoration:none; padding:.3rem .6rem; border-radius:4px }
-  nav a.on { color:#000; background:var(--acc) }
-  main { padding:1rem; max-width:1000px; margin:auto }
-  form, .row { display:flex; flex-wrap:wrap; gap:.5rem; align-items:end; margin:0 0 1rem }
-  label { display:flex; flex-direction:column; gap:.2rem; font-size:.75rem; color:var(--mut) }
-  input, select, button, textarea { font:inherit; padding:.4rem; background:#1c1c1c; color:var(--fg); border:1px solid var(--line); border-radius:4px }
-  textarea { width:100%; box-sizing:border-box }
-  button { cursor:pointer }
-  .pri { background:var(--acc); color:#000; border:0 }
-  .wrap { overflow-x:auto }
-  table { border-collapse:collapse; width:100%; font-size:.9rem; margin-bottom:1rem }
-  th, td { text-align:left; padding:.35rem .5rem; border-bottom:1px solid var(--line) }
-  .n { text-align:right; font-variant-numeric:tabular-nums }
-  .income { color:var(--acc) }
-  .dup { color:var(--red) }
-  .mut { color:var(--mut) }
-  .big { font-size:1.4rem }
-  [hidden] { display:none !important }
+  :root {
+    --butter: #FFF0BF; --butter-deep: #F3D98A; --cream: #FFF9E4; --paper: #FFFFFF;
+    --ink: #2D2140; --ink-soft: #645775;
+    --a: #FF5D8F; --a-tint: #FFE1EA; --b: #00A19A; --b-tint: #CDF2EE;
+    --green: #13804A; --red: #B3261E;
+    --display: 'Fredoka', ui-rounded, system-ui, sans-serif; --body: 'Figtree', system-ui, sans-serif;
+    color-scheme: light;
+  }
+  * { box-sizing: border-box }
+  body { margin: 0; background: var(--butter); color: var(--ink); font: 16px/1.5 var(--body); -webkit-tap-highlight-color: transparent }
+  h1, h2, h3 { font-family: var(--display); font-weight: 600; line-height: 1.15; margin: 0 }
+  button, input, select, textarea { font: inherit; color: inherit }
+  :focus-visible { outline: 3px solid var(--ink); outline-offset: 2px }
+  [hidden] { display: none !important }
+  .vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap }
+  .s { font-size: .875rem; color: var(--ink-soft) }
+  .amt { font-family: var(--display); font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap }
+  .income { color: var(--green) }
+
+  /* header */
+  .top { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; max-width: 44rem; margin: auto;
+    padding: max(.9rem, env(safe-area-inset-top)) 1rem .5rem }
+  .brand { font: 600 1.4rem var(--display); margin-right: auto }
+  .month { display: flex; align-items: center; background: var(--paper); border-radius: 999px; padding: .2rem }
+  .month input { border: 0; background: none; font-weight: 700; text-align: center; min-width: 9.5rem; padding: .3rem }
+  .ib { width: 2.25rem; height: 2.25rem; border: 0; border-radius: 50%; background: var(--butter); font: 600 1.3rem/1 var(--display); cursor: pointer }
+  .me { border: 0; background: none; padding: 0; cursor: pointer; border-radius: 50% }
+  @media (max-width: 30rem) { .month { order: 3; flex-basis: 100%; justify-content: space-between } }
+
+  /* bottom tabs */
+  .tabs { position: fixed; z-index: 5; left: 50%; transform: translateX(-50%); bottom: max(.8rem, env(safe-area-inset-bottom));
+    display: flex; gap: .2rem; padding: .3rem; background: var(--ink); border-radius: 999px; box-shadow: 0 6px 20px rgb(45 33 64 / .25) }
+  .tabs a { color: #fff; opacity: .78; text-decoration: none; font: 500 1rem var(--display); padding: .5rem 1rem; border-radius: 999px }
+  .tabs a.on { background: var(--butter); color: var(--ink); opacity: 1 }
+  .tabs a:focus-visible { outline-color: var(--butter) }
+
+  main { max-width: 44rem; margin: auto; padding: .5rem 1rem 8rem }
+  .page-title { font-size: 1.15rem; color: var(--ink-soft); font-weight: 500; margin: .75rem .25rem 0 }
+
+  /* totals at the top of a list */
+  .sum { display: flex; flex-wrap: wrap; align-items: baseline; gap: .25rem 1.5rem; margin: .25rem .25rem 1rem }
+  .sum .big { font: 600 2.6rem/1.1 var(--display); font-variant-numeric: tabular-nums }
+
+  /* entry rows */
+  .day { font: 500 .9rem var(--display); color: var(--ink-soft); margin: 1.1rem .5rem .4rem }
+  .list { display: grid; gap: .4rem }
+  .item { display: grid; grid-template-columns: 2.6rem minmax(0, 1fr) auto; gap: .75rem; align-items: center; width: 100%;
+    text-align: left; background: var(--paper); border: 0; border-radius: 20px; padding: .7rem .9rem }
+  button.item { cursor: pointer }
+  button.item:hover { background: var(--cream) }
+  .item .t { font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+  .item > .amt { font-size: 1.05rem; text-align: right }
+  .emo { width: 2.6rem; height: 2.6rem; border-radius: 50%; display: grid; place-items: center; background: var(--butter); font-size: 1.2rem }
+  .split { display: flex; width: 4.5rem; height: 6px; margin: .4rem 0 0 auto; border-radius: 3px; overflow: hidden; background: var(--b) }
+  .split i { background: var(--a) }
+  .chips { display: flex; flex-wrap: wrap; gap: .3rem; margin-top: .25rem }
+  .chip { font-size: .8rem; font-weight: 500; padding: .05rem .5rem; border-radius: 999px; white-space: nowrap }
+  .chip.p-a { background: var(--a-tint) } .chip.p-b { background: var(--b-tint) }
+  .chip.warn { background: #FBE3E1; color: var(--red) }
+  .empty { text-align: center; padding: 3rem 1rem }
+  .empty .emo { margin: 0 auto .75rem; width: 4rem; height: 4rem; font-size: 2rem; background: var(--cream) }
+
+  .av { display: inline-grid; place-items: center; flex: none; width: 1.75rem; height: 1.75rem; border-radius: 50%;
+    font: 600 .95rem var(--display); color: var(--ink) }
+  .av.p-a { background: var(--a) } .av.p-b { background: var(--b) }
+  .av.lg { width: 3.6rem; height: 3.6rem; font-size: 1.6rem }
+  .me .av { width: 2.25rem; height: 2.25rem }
+
+  .fab { position: fixed; z-index: 4; right: max(1rem, calc(50% - 21rem)); bottom: calc(max(.8rem, env(safe-area-inset-bottom)) + 4.2rem);
+    width: 3.6rem; height: 3.6rem; border: 0; border-radius: 50%; background: var(--ink); color: var(--butter);
+    font: 500 2.2rem/1 var(--display); cursor: pointer; box-shadow: 0 6px 18px rgb(45 33 64 / .3) }
+
+  /* buttons and fields */
+  .btn { border: 0; border-radius: 999px; padding: .7rem 1.3rem; background: var(--butter); font: 600 1rem var(--display); cursor: pointer }
+  .btn.pri { background: var(--ink); color: #fff }
+  .btn.quiet { background: var(--paper) }
+  .btn.danger { background: none; color: var(--red); padding-inline: .4rem; margin-right: auto }
+  .f { display: grid; gap: .3rem; margin-bottom: .9rem }
+  .f > span { font-size: .875rem; font-weight: 500; color: var(--ink-soft) }
+  .f input, .f select, .field { width: 100%; padding: .65rem .8rem; border: 2px solid var(--butter-deep); border-radius: 14px; background: var(--cream) }
+  .f input:focus, .f select:focus, .field:focus { border-color: var(--ink); outline: none }
+  input[type=range] { accent-color: var(--ink); padding: 0; border: 0; background: none }
+  .seg { display: flex; gap: .25rem; padding: .25rem; background: var(--butter); border-radius: 999px }
+  .seg label { flex: 1; position: relative }
+  .seg input { position: absolute; opacity: 0; inset: 0; margin: 0 }
+  .seg span { display: flex; align-items: center; justify-content: center; gap: .4rem; padding: .45rem .8rem; border-radius: 999px; font-weight: 700; cursor: pointer }
+  .seg input:checked + span { background: var(--paper); box-shadow: 0 1px 2px rgb(45 33 64 / .15) }
+  .seg input:focus-visible + span { outline: 3px solid var(--ink) }
+
+  /* add / edit sheet */
+  dialog.sheet { border: 0; padding: 0; width: min(100% - 2rem, 30rem); max-height: 92vh; border-radius: 28px; background: var(--paper); color: var(--ink) }
+  dialog.sheet::backdrop { background: rgb(45 33 64 / .45) }
+  dialog.sheet form { padding: 1.3rem 1.3rem 1.4rem }
+  dialog.sheet h2 { font-size: 1.3rem; margin-bottom: .6rem }
+  .big-amt { width: 100%; border: 0; border-bottom: 3px solid var(--butter-deep); background: none; padding: .1rem 0 .2rem;
+    font: 600 2.6rem var(--display); font-variant-numeric: tabular-nums; margin-bottom: .75rem }
+  .big-amt:focus { outline: none; border-color: var(--ink) }
+  .big-amt { -moz-appearance: textfield } .big-amt::-webkit-inner-spin-button { -webkit-appearance: none }
+  .sheet .seg { margin-bottom: 1rem }
+  .actions { display: flex; gap: .5rem; justify-content: flex-end; margin-top: 1.25rem }
+  @media (max-width: 36rem) {
+    dialog.sheet { width: 100%; max-width: 100%; margin: auto 0 0; border-radius: 28px 28px 0 0 }
+    dialog.sheet form { padding-bottom: max(1.4rem, env(safe-area-inset-bottom)) }
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    dialog.sheet[open] { animation: rise .22s ease-out }
+    @keyframes rise { from { transform: translateY(1.5rem); opacity: 0 } }
+  }
+
+  /* report */
+  .seesaw { position: relative; height: 7.5rem; max-width: 20rem; margin: 1.25rem auto 0 }
+  .beam { position: absolute; left: 0; right: 0; top: 4rem; height: 10px; border-radius: 5px; background: var(--ink); transform: rotate(var(--tilt, 0deg)) }
+  .beam .av { position: absolute; bottom: calc(100% + 2px) } .beam .av:first-child { left: .4rem } .beam .av:last-child { right: .4rem }
+  .fulcrum { position: absolute; left: 50%; top: calc(4rem + 5px); transform: translateX(-50%);
+    border: solid transparent; border-width: 0 2.2rem 3rem; border-bottom-color: var(--ink) }
+  @media (prefers-reduced-motion: no-preference) { .beam { transition: transform 1.2s cubic-bezier(.34, 1.56, .64, 1) .15s } }
+  .verdict { text-align: center; font-size: clamp(1.7rem, 7vw, 2.4rem); margin: .4rem 0 .2rem }
+  .settle { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: .5rem 1rem; text-align: center; margin-bottom: 1.5rem }
+  .people { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .6rem }
+  .person { border-radius: 22px; padding: .9rem 1rem }
+  .person.p-a { background: var(--a-tint) } .person.p-b { background: var(--b-tint) }
+  .person .who { display: flex; align-items: center; gap: .5rem; font-weight: 700; margin-bottom: .4rem }
+  .person dl { margin: 0 }
+  .person dt { font-size: .875rem; color: var(--ink-soft) } .person dd { margin: 0 0 .3rem; font-size: 1.1rem }
+  .sec { font-size: 1.2rem; margin: 2rem .25rem .6rem }
+  .bars { display: grid; gap: .7rem; background: var(--paper); border-radius: 22px; padding: 1rem 1.1rem }
+  .bar { display: grid; grid-template-columns: 1.6rem 1fr; gap: .6rem; align-items: center }
+  .bar .bl { display: flex; justify-content: space-between; gap: .5rem }
+  .track { height: .6rem; border-radius: 999px; background: var(--butter); overflow: hidden; margin-top: .2rem }
+  .track i { display: block; height: 100%; border-radius: 999px; background: var(--ink) }
+  .lines { display: grid; grid-template-columns: 1fr auto; row-gap: .35rem; padding-top: .6rem }
+  .lines .amt { padding-left: 1rem; text-align: right }
+  .lines .all { font-weight: 700; border-top: 2px solid var(--butter-deep); padding-top: .35rem }
+
+  /* scan */
+  .drop { display: grid; place-items: center; gap: .2rem; text-align: center; padding: 2.25rem 1rem; margin-top: 1rem;
+    border: 3px dashed var(--butter-deep); border-radius: 28px; background: var(--cream); cursor: pointer }
+  .drop:focus-within, .drop.over { border-color: var(--ink) }
+  .drop .emo { width: 3.5rem; height: 3.5rem; font-size: 1.7rem; background: var(--butter); margin-bottom: .4rem }
+  details.box { background: var(--paper); border-radius: 20px; padding: .8rem 1rem; margin-top: .75rem }
+  details.box summary { cursor: pointer; font-weight: 700 }
+  details.box[open] summary { margin-bottom: .75rem }
+  textarea.field { min-height: 7rem; resize: vertical; margin-bottom: .6rem }
+  .rv { display: grid; grid-template-columns: auto minmax(0, 1fr) 7rem; gap: .5rem; align-items: center; background: var(--paper); border-radius: 20px; padding: .75rem }
+  .rv.off { opacity: .55 }
+  .rv input[type=checkbox] { width: 1.3rem; height: 1.3rem; accent-color: var(--ink) }
+  .rv .more { grid-column: 2 / -1; display: flex; flex-wrap: wrap; gap: .4rem; align-items: center }
+  .rv .field { padding: .45rem .6rem; width: auto; min-width: 0 }
+  .rv .grow { flex: 1 }
+  .savebar { position: sticky; bottom: calc(max(.8rem, env(safe-area-inset-bottom)) + 4.2rem); display: flex; flex-wrap: wrap; align-items: center; gap: .6rem;
+    margin-top: 1rem; padding: .75rem; background: var(--paper); border-radius: 24px; box-shadow: 0 6px 20px rgb(45 33 64 / .18) }
+  .savebar .seg { flex: 1 1 12rem }
+  .msg { margin: 1rem .25rem }
+  .err { color: var(--red) }
+
+  /* sign in */
+  .login { max-width: 24rem; margin: 3rem auto; text-align: center }
+  .login h1 { font-size: 2.2rem; margin-bottom: .5rem }
+  .login form { display: grid; gap: .6rem; margin-top: 1.5rem; text-align: left }
 </style>
 </head>
 <body>
-<header>
-  <strong>Spending</strong>
-  <nav id="nav" hidden><a href="#mine">Mine</a> <a href="#shared">Shared</a> <a href="#report">Report</a> <a href="#scan">Scan</a></nav>
-  <input type="month" id="month" aria-label="Month" hidden>
-  <span class="mut" id="who"></span>
-  <button id="out" hidden>Sign out</button>
+<header class="top">
+  <span class="brand" id="brand">Spending</span>
+  <div class="month" id="monthBox" hidden>
+    <button class="ib" id="prev" aria-label="Previous month">‹</button>
+    <input type="month" id="month" aria-label="Month">
+    <button class="ib" id="next" aria-label="Next month">›</button>
+  </div>
+  <button class="me" id="out" hidden></button>
 </header>
 <main id="main"></main>
+<nav class="tabs" id="nav" hidden><a href="#mine">Mine</a><a href="#shared">Shared</a><a href="#report">Report</a><a href="#scan">Scan</a></nav>
+<dialog class="sheet" id="sheet"></dialog>
 <script type="module">
 import { settle } from './split.js';
 // ?demo swaps in an in-memory fake backend with sample data, for previewing the design. Nothing is saved.
 const DEMO = new URLSearchParams(location.search).has('demo');
 const { createClient } = await import(DEMO ? './demo-supabase.js' : 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm');
-if (DEMO) document.querySelector('header strong').textContent = 'Spending · DEMO';
 
 // Supabase → Project Settings → API. This key is meant to be public; the RLS rules in schema.sql protect the data.
 const SUPABASE_URL = 'https://YOUR-PROJECT.supabase.co';
 const SUPABASE_KEY = 'YOUR-ANON-OR-PUBLISHABLE-KEY';
 const CURRENCY = 'HKD';
 const GEMINI_MODELS = ['gemini-2.5-flash', 'gemini-2.5-flash-lite'];  // tried in order when one is overloaded
-const CATS = ['Bills', 'Subscriptions', 'Entertainment', 'Food & Drink', 'Groceries', 'Health & Wellbeing', 'Savings',
-  'Shopping', 'Transport', 'Travel', 'Business', 'Gifts', 'Income'];
+const ICON = { Bills: '🏠', Subscriptions: '📺', Entertainment: '🎬', 'Food & Drink': '🍜', Groceries: '🛒', 'Health & Wellbeing': '💊',
+  Savings: '🏦', Shopping: '🛍️', Transport: '🚌', Travel: '✈️', Business: '💼', Gifts: '🎁', Income: '💰', Settlement: '🤝' };
 const SETTLE = 'Settlement';
+const CATS = Object.keys(ICON).filter(c => c !== SETTLE);
 const PAGE = 1000;  // Supabase's default max rows per request
 
 const sb = createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { flowType: 'implicit' } });
@@ -59,21 +205,36 @@ const $ = id => document.getElementById(id);
 // Builds DOM nodes; strings become text nodes, so scanned/pasted text can never inject HTML.
 const h = (tag, props = {}, ...kids) => {
   const el = Object.assign(document.createElement(tag), props);
-  el.append(...kids.flat().filter(k => k != null && k !== false));
+  el.append(...kids.flat(Infinity).filter(k => k != null && k !== false));
   return el;
 };
+const show = (...kids) => $('main').replaceChildren(h('div', {}, kids));
 const select = (opts, value, onchange) => {
   const s = h('select', { onchange: onchange && (e => onchange(e.target.value)) },
     opts.map(o => { const [v, t] = Array.isArray(o) ? o : [o, o]; return h('option', { value: v }, t); }));
   s.value = value;
   return s;
 };
-const field = (label, el) => h('label', {}, label, el);
+let uid = 0;
+// Radio buttons drawn as a pill switch; .val() reads the choice.
+const pills = (opts, value, label) => {
+  const name = 'g' + uid++;
+  const el = h('div', { className: 'seg', role: 'radiogroup', ariaLabel: label },
+    opts.map(([v, text]) => h('label', {}, h('input', { type: 'radio', name, value: v, checked: v === value }), h('span', {}, text))));
+  el.val = () => el.querySelector('input:checked').value;
+  return el;
+};
+const field = (label, el) => h('label', { className: 'f' }, h('span', {}, label), el);
+const group = (label, el) => h('div', { className: 'f' }, h('span', {}, label), el);
 const money = new Intl.NumberFormat(undefined, { style: 'currency', currency: CURRENCY });
 const fmt = c => money.format(c / 100);
 const toCents = v => Math.round(parseFloat(v) * 100);
 const today = () => new Date().toLocaleDateString('en-CA');  // local YYYY-MM-DD (toISOString would be UTC)
-const nextMonth = m => { const [y, mo] = m.split('-').map(Number); return mo === 12 ? `${y + 1}-01-01` : `${y}-${String(mo + 1).padStart(2, '0')}-01`; };
+const shiftMonth = (m, d) => { const [y, mo] = m.split('-').map(Number); const t = new Date(y, mo - 1 + d, 1);
+  return `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}`; };
+const nextMonth = m => shiftMonth(m, 1) + '-01';
+const monthName = m => new Date(m + '-01T00:00').toLocaleDateString(undefined, { month: 'long' });
+const dayName = d => new Date(d + 'T00:00').toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' });
 const sum = (rows, kind) => rows.filter(r => r.kind === kind).reduce((s, r) => s + r.amount_cents, 0);
 const must = ({ data, error }) => { if (error) throw error; return data; };
 const safe = fn => async (...args) => { try { await fn(...args); } catch (err) { alert(err.message); } };
@@ -88,26 +249,33 @@ async function fetchAll(build) {
 
 let me, people = [];
 const name = id => people.find(p => p.id === id)?.name ?? '?';
+const partner = () => people.find(p => p.id !== me.id);
+// Each person keeps one colour everywhere: the first is pink, the second teal.
+const tone = id => people.findIndex(p => p.id === id) === 1 ? 'b' : 'a';
+const avatar = (id, size = '') => h('span', { className: `av p-${tone(id)} ${size}`, ariaHidden: 'true' }, (name(id)[0] ?? '?').toUpperCase());
 
-// ── auth ────────────────────────────────────────────────────
+// ── sign in ─────────────────────────────────────────────────
 function loginView() {
   const email = h('input', { type: 'email', required: true, autocomplete: 'email', placeholder: 'you@example.com' });
-  const msg = h('p', { className: 'mut' });
-  $('main').replaceChildren(h('form', {
-    onsubmit: async e => {
+  const msg = h('p', { className: 's' });
+  show(h('section', { className: 'login' },
+    h('h1', {}, 'Spending for two'),
+    h('p', { className: 's' }, 'Sign in with the email address you were invited with.'),
+    h('form', { onsubmit: async e => {
       e.preventDefault();
       const { error } = await sb.auth.signInWithOtp({ email: email.value,
         options: { shouldCreateUser: false, emailRedirectTo: location.origin + location.pathname } });
-      msg.textContent = error ? error.message : 'Check your email for the sign-in link.';
-    } }, field('Email', email), h('button', { className: 'pri' }, 'Send sign-in link')), msg);
+      msg.textContent = error ? error.message : `Sign-in link sent to ${email.value}. Open it on this device.`;
+    } }, field('Email', email), h('button', { className: 'btn pri' }, 'Email me a sign-in link')), msg));
 }
 
 async function start(user) {
   me = user;
   must(await sb.from('people').upsert({ id: me.id, name: me.email.split('@')[0] }, { onConflict: 'id', ignoreDuplicates: true }));
   people = must(await sb.from('people').select('id,name').order('name'));
-  $('nav').hidden = $('month').hidden = $('out').hidden = false;
-  $('who').textContent = name(me.id);
+  $('nav').hidden = $('out').hidden = false;
+  $('out').replaceChildren(avatar(me.id));
+  $('out').ariaLabel = $('out').title = `Signed in as ${name(me.id)}. Sign out`;
   route();
 }
 
@@ -116,35 +284,68 @@ const VIEWS = { mine: () => entriesView(false), shared: () => entriesView(true),
 function route() {
   if (!me) return;
   const v = location.hash.slice(1) in VIEWS ? location.hash.slice(1) : 'mine';
-  document.querySelectorAll('nav a').forEach(a => a.classList.toggle('on', a.hash === '#' + v));
-  VIEWS[v]().catch(err => $('main').replaceChildren(h('p', { className: 'dup' }, 'Error: ' + err.message)));
+  document.querySelectorAll('.tabs a').forEach(a => a.classList.toggle('on', a.hash === '#' + v));
+  $('monthBox').hidden = v === 'scan';
+  VIEWS[v]().catch(err => show(h('p', { className: 'msg err' }, 'Could not load: ' + err.message)));
 }
 
-// ── mine / shared: add, edit, delete ────────────────────────
-function entryForm(shared, entry, done) {
+// ── one entry row ───────────────────────────────────────────
+function itemRow(r, onclick, sub, extra) {
+  return h(onclick ? 'button' : 'div', { className: 'item', ...(onclick && { type: 'button', onclick }) },
+    h('span', { className: 'emo', ariaHidden: 'true' }, ICON[r.category] || '💳'),
+    h('div', {}, h('div', { className: 't' }, r.description || r.category), sub),
+    h('div', { className: 'amt ' + r.kind }, (r.kind === 'income' ? '+' : '') + fmt(r.amount_cents), extra));
+}
+const aPct = r => r.paid_by === people[0]?.id ? r.payer_pct : 100 - r.payer_pct;
+const splitBar = r => h('span', { className: 'split', role: 'img',
+  ariaLabel: people.map((p, i) => `${p.name} ${i ? 100 - aPct(r) : aPct(r)}%`).join(', ') }, h('i', { style: `width:${aPct(r)}%` }));
+
+// ── add / edit sheet ────────────────────────────────────────
+function openSheet(shared, entry, done) {
+  const dlg = $('sheet');
+  const amount = h('input', { className: 'big-amt', type: 'number', step: '0.01', min: '0.01', required: true, inputMode: 'decimal',
+    placeholder: '0.00', ariaLabel: 'Amount', value: entry ? (entry.amount_cents / 100).toFixed(2) : '' });
+  const kind = pills([['expense', 'Spent'], ['income', 'Received']], entry?.kind ?? 'expense', 'Type');
+  const cat = select((shared ? [...CATS, SETTLE] : CATS).map(c => [c, `${ICON[c]}  ${c}`]), entry?.category ?? CATS[0]);
+  const desc = h('input', { value: entry?.description ?? '', placeholder: 'What was it for?', maxLength: 200 });
   const date = h('input', { type: 'date', required: true, value: entry?.spent_on ?? today() });
-  const kind = select(['expense', 'income'], entry?.kind ?? 'expense');
-  const amount = h('input', { type: 'number', step: '0.01', min: '0.01', required: true, inputMode: 'decimal',
-    value: entry ? (entry.amount_cents / 100).toFixed(2) : '' });
-  const cat = select(shared ? [...CATS, SETTLE] : CATS, entry?.category ?? CATS[0]);
-  const desc = h('input', { value: entry?.description ?? '', placeholder: 'What for' });
-  const paidBy = select(people.map(p => [p.id, p.name]), entry?.paid_by ?? me.id);
-  const pct = h('input', { type: 'number', min: 0, max: 100, step: 1, required: true, value: entry?.payer_pct ?? 50,
-    title: 'How much of this the person who paid (or received) it carries' });
-  return h('form', {
+  const paidBy = pills(people.map(p => [p.id, [avatar(p.id), p.name]]), entry?.paid_by ?? me.id, 'Paid by');
+  const pct = h('input', { type: 'range', min: 0, max: 100, step: 1, value: entry?.payer_pct ?? 50, ariaLabel: 'Share carried by the person who paid' });
+  const pctText = h('span', { className: 's' });
+  const showPct = () => {
+    const p = paidBy.val(), other = people.find(x => x.id !== p);
+    pctText.textContent = `${name(p)} covers ${pct.value}%` + (other ? `, ${other.name} ${100 - pct.value}%` : '');
+  };
+  pct.oninput = paidBy.onchange = showPct;
+  showPct();
+
+  const del = safe(async () => {
+    if (!confirm(`Delete "${entry.description || entry.category}" (${fmt(entry.amount_cents)})?`)) return;
+    must(await sb.from('entries').delete().eq('id', entry.id));
+    dlg.close(); done();
+  });
+  dlg.replaceChildren(h('form', {
     onsubmit: safe(async e => {
       e.preventDefault();
-      const row = { spent_on: date.value, kind: kind.value, amount_cents: toCents(amount.value), category: cat.value,
-        description: desc.value.trim(), shared, paid_by: shared ? paidBy.value : me.id, payer_pct: shared ? +pct.value : 50 };
+      const row = { spent_on: date.value, kind: kind.val(), amount_cents: toCents(amount.value), category: cat.value,
+        description: desc.value.trim(), shared, paid_by: shared ? paidBy.val() : me.id, payer_pct: shared ? +pct.value : 50 };
       must(entry ? await sb.from('entries').update(row).eq('id', entry.id) : await sb.from('entries').insert(row));
-      done();
+      dlg.close(); done();
     }) },
-    field('Date', date), field('Type', kind), field('Amount', amount), field('Category', cat), field('Description', desc),
-    shared && field('Paid by', paidBy), shared && field("Payer's share %", pct),
-    h('button', { className: 'pri' }, entry ? 'Save' : 'Add'),
-    entry && h('button', { type: 'button', onclick: done }, 'Cancel'));
+    h('h2', {}, entry ? 'Edit entry' : shared ? `Add something you share with ${partner()?.name ?? 'your partner'}` : 'Add your own spending'),
+    amount, kind,
+    field('Category', cat), field('What for', desc), field('Date', date),
+    shared && group('Paid by', paidBy),
+    shared && group('Split', h('div', {}, pct, pctText)),
+    h('div', { className: 'actions' },
+      entry && h('button', { type: 'button', className: 'btn danger', onclick: del }, 'Delete'),
+      h('button', { type: 'button', className: 'btn', onclick: () => dlg.close() }, 'Cancel'),
+      h('button', { className: 'btn pri' }, entry ? 'Save' : 'Add'))));
+  dlg.showModal();
+  if (!entry) amount.focus();
 }
 
+// ── mine / shared lists ─────────────────────────────────────
 async function entriesView(shared) {
   const m = $('month').value;
   let q = sb.from('entries').select('*').gte('spent_on', m + '-01').lt('spent_on', nextMonth(m))
@@ -152,37 +353,40 @@ async function entriesView(shared) {
   q = shared ? q.eq('shared', true) : q.eq('shared', false).eq('owner', me.id);
   const rows = must(await q);
   const reload = () => entriesView(shared);
-  const formBox = h('div', {}, entryForm(shared, null, reload));
-  const del = r => safe(async () => {
-    if (!confirm(`Delete "${r.description || r.category}" (${fmt(r.amount_cents)})?`)) return;
-    must(await sb.from('entries').delete().eq('id', r.id));
-    reload();
-  });
-  $('main').replaceChildren(
-    h('h2', {}, shared ? 'Shared' : 'Mine'), formBox,
-    h('p', { className: 'mut' }, `Spent ${fmt(sum(rows, 'expense'))} · Income ${fmt(sum(rows, 'income'))}`),
-    h('div', { className: 'wrap' }, h('table', {},
-      h('thead', {}, h('tr', {}, ['Date', 'Description', 'Category', 'Amount', ...(shared ? ['Paid by', 'Payer %'] : []), '']
-        .map(t => h('th', { className: t === 'Amount' || t === 'Payer %' ? 'n' : '' }, t)))),
-      h('tbody', {}, rows.map(r => h('tr', {},
-        h('td', {}, r.spent_on), h('td', {}, r.description), h('td', {}, r.category),
-        h('td', { className: 'n ' + r.kind }, (r.kind === 'income' ? '+' : '') + fmt(r.amount_cents)),
-        shared && h('td', {}, name(r.paid_by)), shared && h('td', { className: 'n' }, r.payer_pct + '%'),
-        h('td', {},
-          h('button', { onclick: () => { formBox.replaceChildren(entryForm(shared, r, reload)); formBox.scrollIntoView(); } }, 'Edit'), ' ',
-          h('button', { onclick: del(r) }, 'Delete'))))))));
+  const days = {};
+  rows.forEach(r => (days[r.spent_on] ||= []).push(r));
+  const income = sum(rows, 'income');
+
+  show(
+    h('h1', { className: 'page-title' }, shared ? `Shared with ${partner()?.name ?? 'your partner'}` : 'Just yours, only you see these'),
+    rows.length ? [
+      h('div', { className: 'sum' },
+        h('div', {}, h('div', { className: 'big' }, fmt(sum(rows, 'expense'))), h('div', { className: 's' }, `spent in ${monthName(m)}`)),
+        income > 0 && h('div', {}, h('div', { className: 'amt income', style: 'font-size:1.5rem' }, '+' + fmt(income)), h('div', { className: 's' }, 'received'))),
+      Object.entries(days).map(([d, list]) => [
+        h('h2', { className: 'day' }, dayName(d)),
+        h('div', { className: 'list' }, list.map(r => itemRow(r, () => openSheet(shared, r, reload),
+          h('div', { className: 's' }, shared ? `${r.category}, ${name(r.paid_by)} paid` : r.category),
+          shared && splitBar(r))))]),
+    ] : h('div', { className: 'empty' },
+      h('div', { className: 'emo', ariaHidden: 'true' }, shared ? '🧺' : '👛'),
+      h('h2', {}, `Nothing ${shared ? 'shared' : 'here'} in ${monthName(m)} yet`),
+      h('p', { className: 's' }, 'Tap + to add the first one.')),
+    h('button', { className: 'fab', ariaLabel: shared ? 'Add shared entry' : 'Add entry', onclick: () => openSheet(shared, null, reload) }, '+'));
 }
 
 // ── month-end report ────────────────────────────────────────
 async function reportView() {
   const m = $('month').value, end = nextMonth(m);
   if (people.length !== 2) {
-    return $('main').replaceChildren(h('p', {}, 'The report needs both people. Your partner shows up after signing in once.'));
+    return show(h('div', { className: 'empty' }, h('div', { className: 'emo', ariaHidden: 'true' }, '⏳'),
+      h('h2', {}, 'Waiting for your partner'), h('p', { className: 's' }, 'The report appears once both of you have signed in.')));
   }
   const [a, b] = people.map(p => p.id), [A, B] = people.map(p => p.name);
   const month = must(await sb.from('entries').select('*').gte('spent_on', m + '-01').lt('spent_on', end).order('spent_on').order('id'));
   const shared = month.filter(r => r.shared), mine = month.filter(r => !r.shared);
   const s = settle(shared, a, b);
+  const spend = settle(shared.filter(r => r.category !== SETTLE), a, b);
   // ponytail: running balance fetches every shared row to end of month; move to a SQL view if it gets slow
   const bal = settle(await fetchAll(() => sb.from('entries').select('id,kind,amount_cents,paid_by,payer_pct')
     .eq('shared', true).lt('spent_on', end).order('id')), a, b).bOwesA;
@@ -196,38 +400,57 @@ async function reportView() {
     reportView();
   });
 
-  const catTable = (title, rows) => {
+  // The beam sinks on the side of whoever paid more this month.
+  const half = Math.max(1, Math.abs(s.aShare + s.bShare) / 2);
+  const tilt = s.bOwesA === 0 ? 0 : -Math.sign(s.bOwesA) * Math.min(14, 4 + 10 * Math.abs(s.bOwesA) / half);
+  const beam = h('div', { className: 'beam' }, avatar(a, 'lg'), avatar(b, 'lg'));
+  requestAnimationFrame(() => requestAnimationFrame(() => beam.style.setProperty('--tilt', tilt + 'deg')));
+
+  const person = (id, paid, share) => h('div', { className: 'person p-' + tone(id) },
+    h('div', { className: 'who' }, avatar(id), name(id)),
+    h('dl', {}, h('dt', {}, 'Paid'), h('dd', { className: 'amt' }, fmt(paid)), h('dt', {}, 'Share'), h('dd', { className: 'amt' }, fmt(share))));
+
+  const bars = rows => {
     const cats = {};
     rows.filter(r => r.kind === 'expense' && r.category !== SETTLE).forEach(r => cats[r.category] = (cats[r.category] || 0) + r.amount_cents);
-    const spent = Object.values(cats).reduce((x, y) => x + y, 0);
-    return [h('h3', {}, title), h('table', {}, h('tbody', {},
-      Object.entries(cats).sort((x, y) => y[1] - x[1]).map(([c, v]) => h('tr', {}, h('td', {}, c), h('td', { className: 'n' }, fmt(v)))),
-      h('tr', {}, h('th', {}, 'Total spent'), h('th', { className: 'n' }, fmt(spent))),
-      h('tr', {}, h('td', {}, 'Income'), h('td', { className: 'n income' }, fmt(sum(rows, 'income'))))))];
+    const list = Object.entries(cats).sort((x, y) => y[1] - x[1]);
+    return list.map(([c, v]) => h('div', { className: 'bar' },
+      h('span', { ariaHidden: 'true' }, ICON[c] || '💳'),
+      h('div', {}, h('div', { className: 'bl' }, h('span', {}, c), h('span', { className: 'amt' }, fmt(v))),
+        h('div', { className: 'track' }, h('i', { style: `width:${v / list[0][1] * 100}%` })))));
   };
+  const sharedBars = bars(shared), myBars = bars(mine);
+  const myShare = me.id === a ? spend.aShare : spend.bShare, mySpent = sum(mine, 'expense'), myIncome = sum(mine, 'income');
+  const line = (label, value, cls = '') => [h('span', { className: cls }, label), h('span', { className: 'amt ' + cls }, value)];
 
-  const money2 = c => h('td', { className: 'n' }, fmt(c));
-  $('main').replaceChildren(
-    h('h2', {}, `Report ${m}`),
-    h('p', { className: 'big' }, `This month: ${owes(s.bOwesA)}`),
-    h('div', { className: 'row' },
-      h('span', {}, `Running balance to end of ${m}: ${owes(bal)}`),
-      bal !== 0 && h('button', { className: 'pri', onclick: settleUp }, 'Settle up'),
-      h('button', { onclick: safe(downloadCsv) }, 'Download all (CSV)')),
-    h('h3', {}, 'Shared items'),
-    h('div', { className: 'wrap' }, h('table', {},
-      h('thead', {}, h('tr', {}, ['Date', 'Description', 'Category', 'Amount', 'Paid by', `${A} pays`, `${B} pays`]
-        .map((t, i) => h('th', { className: i >= 3 && i !== 4 ? 'n' : '' }, t)))),
-      h('tbody', {}, s.rows.map(r => h('tr', {},
-        h('td', {}, r.spent_on), h('td', {}, r.description), h('td', {}, r.category),
-        h('td', { className: 'n ' + r.kind }, (r.kind === 'income' ? '+' : '') + fmt(r.amount_cents)),
-        h('td', {}, name(r.paid_by)), money2(r.aShare), money2(r.bShare)))),
-      h('tfoot', {},
-        h('tr', {}, h('th', { colSpan: 5 }, 'Paid'), money2(s.aPaid), money2(s.bPaid)),
-        h('tr', {}, h('th', { colSpan: 5 }, 'Share'), money2(s.aShare), money2(s.bShare))))),
-    ...catTable('Shared by category', shared),
-    h('p', { className: 'mut' }, `My share of shared spending: ${fmt((t => me.id === a ? t.aShare : t.bShare)(settle(shared.filter(r => r.category !== SETTLE), a, b)))}`),
-    ...catTable('My personal by category (only you see this)', mine));
+  show(
+    h('div', { className: 'seesaw', ariaHidden: 'true' }, beam, h('div', { className: 'fulcrum' })),
+    h('h1', { className: 'verdict' }, owes(s.bOwesA)),
+    h('div', { className: 'settle' },
+      h('span', { className: 's' }, bal === s.bOwesA ? `for ${monthName(m)}` : `for ${monthName(m)}. With earlier months: ${owes(bal)}`),
+      bal !== 0 && h('button', { className: 'btn pri', onclick: settleUp }, `Settle up ${fmt(Math.abs(bal))}`)),
+    h('div', { className: 'people' }, person(a, s.aPaid, s.aShare), person(b, s.bPaid, s.bShare)),
+
+    h('h2', { className: 'sec' }, 'Who pays what'),
+    shared.length ? h('div', { className: 'list' }, s.rows.map(r => itemRow(r, () => openSheet(true, r, reportView),
+      h('div', { className: 'chips' },
+        h('span', { className: 'chip p-a' }, `${A} ${fmt(r.aShare)}`), h('span', { className: 'chip p-b' }, `${B} ${fmt(r.bShare)}`)),
+      h('div', { className: 's' }, `${name(r.paid_by)} paid`))))
+      : h('p', { className: 's msg' }, `Nothing shared in ${monthName(m)}.`),
+
+    h('h2', { className: 'sec' }, 'Shared spending by category'),
+    h('div', { className: 'bars' }, sharedBars.length ? sharedBars : h('span', { className: 's' }, 'No shared spending yet.'),
+      h('div', { className: 'lines' }, line('Total', fmt(sum(shared.filter(r => r.category !== SETTLE), 'expense')), 'all'))),
+
+    h('h2', { className: 'sec' }, 'Your own spending'),
+    h('div', { className: 'bars' }, myBars.length ? myBars : h('span', { className: 's' }, 'No personal spending yet.'),
+      h('div', { className: 'lines' },
+        line('Your own spending', fmt(mySpent)),
+        line('Your share of shared', fmt(myShare)),
+        line('All in', fmt(mySpent + myShare), 'all'),
+        myIncome > 0 && line('Received', '+' + fmt(myIncome), 'income'))),
+    h('p', { className: 's msg' }, 'Only you see this section.'),
+    h('button', { className: 'btn quiet', onclick: safe(downloadCsv) }, 'Download all entries (CSV)'));
 }
 
 async function downloadCsv() {
@@ -239,7 +462,7 @@ async function downloadCsv() {
       r.category, r.description, r.shared ? name(r.paid_by) : '', r.shared ? r.payer_pct : ''])];
   const url = URL.createObjectURL(new Blob([lines.map(l => l.map(cell).join(',')).join('\n')], { type: 'text/csv' }));
   h('a', { href: url, download: `spending-${today()}.csv` }).click();
-  URL.revokeObjectURL(url);
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
 // ── scan screenshot / paste JSON ────────────────────────────
@@ -283,66 +506,93 @@ async function review(rows, out) {
   const seen = new Set(existing.map(e => `${e.spent_on}|${e.amount_cents}|${e.kind}`));
   rows.forEach(r => { r.dup = seen.has(`${r.spent_on}|${r.amount_cents}|${r.kind}`); r.include = !r.dup && r.amount_cents > 0; });
 
-  const scope = select([['personal', 'Mine'], ['shared', 'Shared']], 'personal');
-  const paidBy = select(people.map(p => [p.id, p.name]), me.id);
-  const pct = h('input', { type: 'number', min: 0, max: 100, step: 1, value: 50 });
-  const sharedFields = h('span', { className: 'row', hidden: true }, field('Paid by', paidBy), field("Payer's share %", pct));
-  scope.onchange = () => sharedFields.hidden = scope.value !== 'shared';
-
-  const save = safe(async () => {
-    const isShared = scope.value === 'shared', pick = rows.filter(r => r.include && r.amount_cents > 0);
-    if (!pick.length) return alert('Nothing selected.');
+  const scope = pills([['personal', 'Mine'], ['shared', 'Shared']], 'personal', 'Save as');
+  const paidBy = pills(people.map(p => [p.id, [avatar(p.id), p.name]]), me.id, 'Paid by');
+  const pct = h('input', { type: 'number', min: 0, max: 100, step: 1, value: 50, className: 'field', style: 'width:5rem', ariaLabel: "Payer's share %" });
+  const sharedFields = h('div', { className: 'savebar-shared', hidden: true, style: 'display:contents' }, paidBy, field('Payer %', pct));
+  scope.onchange = () => sharedFields.hidden = scope.val() !== 'shared';
+  const saveBtn = h('button', { className: 'btn pri' });
+  const count = () => { const n = rows.filter(r => r.include && r.amount_cents > 0).length; saveBtn.textContent = `Save ${n} ${n === 1 ? 'entry' : 'entries'}`; };
+  saveBtn.onclick = safe(async () => {
+    const isShared = scope.val() === 'shared', pick = rows.filter(r => r.include && r.amount_cents > 0);
+    if (!pick.length) return alert('Tick at least one row to save.');
     must(await sb.from('entries').insert(pick.map(r => ({ spent_on: r.spent_on, description: r.description,
       amount_cents: r.amount_cents, kind: r.kind, category: r.category, shared: isShared,
-      paid_by: isShared ? paidBy.value : me.id, payer_pct: isShared ? +pct.value : 50 }))));
-    out.replaceChildren(h('p', {}, `Saved ${pick.length} entr${pick.length === 1 ? 'y' : 'ies'}.`));
+      paid_by: isShared ? paidBy.val() : me.id, payer_pct: isShared ? +pct.value : 50 }))));
+    out.replaceChildren(h('p', { className: 'msg' }, `Saved ${pick.length} ${pick.length === 1 ? 'entry' : 'entries'} to ${isShared ? 'Shared' : 'Mine'}.`));
   });
+  count();
 
   out.replaceChildren(
-    h('div', { className: 'wrap' }, h('table', {},
-      h('thead', {}, h('tr', {}, ['Save', 'Date', 'Description', 'Amount', 'Type', 'Category', ''].map(t => h('th', {}, t)))),
-      h('tbody', {}, rows.map(r => h('tr', {},
-        h('td', {}, h('input', { type: 'checkbox', checked: r.include, ariaLabel: 'Save this row', onchange: e => r.include = e.target.checked })),
-        h('td', {}, h('input', { type: 'date', value: r.spent_on, onchange: e => r.spent_on = e.target.value })),
-        h('td', {}, h('input', { value: r.description, ariaLabel: 'Description', onchange: e => r.description = e.target.value })),
-        h('td', {}, h('input', { type: 'number', step: '0.01', min: '0', ariaLabel: 'Amount', value: (r.amount_cents / 100).toFixed(2),
-          onchange: e => r.amount_cents = toCents(e.target.value) || 0 })),
-        h('td', {}, select(['expense', 'income'], r.kind, v => r.kind = v)),
-        h('td', {}, select(CATS, r.category, v => r.category = v)),
-        h('td', { className: 'dup' }, r.dup ? 'already saved?' : '')))))),
-    h('div', { className: 'row' }, field('Save as', scope), sharedFields, h('button', { className: 'pri', onclick: save }, 'Save selected')));
+    h('h2', { className: 'sec' }, 'Check before saving'),
+    h('div', { className: 'list' }, rows.map(r => {
+      const card = h('div', { className: 'rv' + (r.include ? '' : ' off') },
+        h('input', { type: 'checkbox', checked: r.include, ariaLabel: 'Save this row',
+          onchange: e => { r.include = e.target.checked; card.classList.toggle('off', !r.include); count(); } }),
+        h('input', { className: 'field', value: r.description, ariaLabel: 'What for', onchange: e => r.description = e.target.value }),
+        h('input', { className: 'field amt', type: 'number', step: '0.01', min: '0', ariaLabel: 'Amount', value: (r.amount_cents / 100).toFixed(2),
+          onchange: e => { r.amount_cents = toCents(e.target.value) || 0; count(); } }),
+        h('div', { className: 'more' },
+          h('input', { className: 'field', type: 'date', value: r.spent_on, ariaLabel: 'Date', onchange: e => r.spent_on = e.target.value }),
+          Object.assign(select([['expense', 'Spent'], ['income', 'Received']], r.kind, v => r.kind = v), { className: 'field', ariaLabel: 'Type' }),
+          Object.assign(select(CATS.map(c => [c, `${ICON[c]}  ${c}`]), r.category, v => r.category = v), { className: 'field grow', ariaLabel: 'Category' }),
+          r.dup && h('span', { className: 'chip warn' }, 'Looks already saved')));
+      return card;
+    })),
+    h('div', { className: 'savebar' }, scope, sharedFields, saveBtn));
 }
 
 async function scanView() {
-  const key = h('input', { type: 'password', autocomplete: 'off', placeholder: 'Gemini API key', value: localStorage.getItem('gemini_key') || '' });
+  const key = h('input', { className: 'field', type: 'password', autocomplete: 'off', placeholder: 'Paste your key', value: localStorage.getItem('gemini_key') || '' });
   key.onchange = () => localStorage.setItem('gemini_key', key.value.trim());
-  const file = h('input', { type: 'file', accept: 'image/*' });
-  const paste = h('textarea', { rows: 4, placeholder: 'Or paste a JSON array of transactions' });
-  const status = h('p', { className: 'mut' });
+  const file = h('input', { type: 'file', accept: 'image/*', className: 'vh' });
+  const paste = h('textarea', { className: 'field', placeholder: '[{"description":"Wellcome","amount":120.5,"type":"expense","category":"Groceries","date":"2026-12-05"}]' });
+  const status = h('p', { className: 'msg s', role: 'status' });
   const out = h('div');
   const load = async getText => {
-    status.textContent = 'Working…';
+    status.textContent = 'Reading transactions…';
+    status.classList.remove('err');
     try { await review(parseTx(await getText()), out); status.textContent = ''; }
-    catch (err) { status.textContent = 'Error: ' + err.message; }
+    catch (err) { status.textContent = 'Could not read that: ' + err.message; status.classList.add('err'); }
   };
-  file.onchange = () => {
-    if (!key.value.trim()) return status.textContent = 'Enter a Gemini API key first (free at aistudio.google.com).';
-    load(() => gemini(file.files[0], key.value.trim()));
+  const scan = f => {
+    if (!f) return;
+    if (!key.value.trim()) { keyBox.open = true; status.textContent = 'Add your Gemini key first.'; status.classList.add('err'); return key.focus(); }
+    load(() => gemini(f, key.value.trim()));
   };
-  $('main').replaceChildren(
-    h('h2', {}, 'Scan'),
-    h('div', { className: 'row' }, field('Gemini API key (stays in this browser)', key), field('Screenshot', file)),
-    paste, h('div', { className: 'row' }, h('button', { onclick: () => load(async () => paste.value) }, 'Load pasted JSON')),
+  file.onchange = () => scan(file.files[0]);
+  const drop = h('label', { className: 'drop' }, file,
+    h('span', { className: 'emo', ariaHidden: 'true' }, '📸'),
+    h('strong', {}, 'Choose a screenshot'),
+    h('span', { className: 's' }, 'from your bank, Octopus or PayMe. Or drop it here.'));
+  drop.ondragover = e => { e.preventDefault(); drop.classList.add('over'); };
+  drop.ondragleave = () => drop.classList.remove('over');
+  drop.ondrop = e => { e.preventDefault(); drop.classList.remove('over'); scan(e.dataTransfer.files[0]); };
+  const keyBox = h('details', { className: 'box', open: !key.value },
+    h('summary', {}, 'Gemini key'),
+    h('p', { className: 's', style: 'margin-top:0' }, 'Get a free key at aistudio.google.com. It stays in this browser.'), key);
+
+  show(
+    h('h1', { className: 'page-title' }, 'Add entries from a screenshot'),
+    drop, keyBox,
+    h('details', { className: 'box' }, h('summary', {}, 'Paste JSON instead'), paste,
+      h('button', { className: 'btn', onclick: () => load(async () => paste.value) }, 'Read pasted JSON')),
     status, out);
 }
 
-addEventListener('hashchange', route);
+// ── wiring ──────────────────────────────────────────────────
+addEventListener('hashchange', () => { scrollTo(0, 0); route(); });
 $('month').value = today().slice(0, 7);
-$('month').onchange = route;
-$('out').onclick = () => sb.auth.signOut();
+$('month').onchange = () => $('month').value && route();
+$('prev').onclick = () => { $('month').value = shiftMonth($('month').value, -1); route(); };
+$('next').onclick = () => { $('month').value = shiftMonth($('month').value, 1); route(); };
+$('out').onclick = () => DEMO ? alert('Demo mode: there is no account to sign out of.') : confirm('Sign out?') && sb.auth.signOut();
+$('sheet').onclick = e => { if (e.target === $('sheet')) $('sheet').close(); };  // tap the dimmed area to close
+if (DEMO) $('brand').textContent = 'Spending (demo)';
 sb.auth.onAuthStateChange(ev => { if (ev === 'SIGNED_OUT') location.reload(); });
 const { data: { session } } = await sb.auth.getSession();
-session ? start(session.user).catch(err => alert(err.message)) : loginView();
+if (session) start(session.user).catch(err => show(h('p', { className: 'msg err' }, 'Could not sign in: ' + err.message)));
+else loginView();
 </script>
 </body>
 </html>
