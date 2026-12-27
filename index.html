@@ -161,8 +161,11 @@
   .ce.sh, .legend .sh { background: linear-gradient(90deg, var(--a-tint), var(--b-tint)); box-shadow: inset 3px 0 var(--a), inset 6px 0 var(--b) }
   .ce.sh { padding-left: 9px }
   .cm { font-size: .65rem; color: var(--ink-soft); padding-left: 3px }
-  .legend { display: flex; justify-content: flex-end; gap: 1rem; margin: .5rem .3rem .1rem; font-size: .8rem; color: var(--ink-soft) }
+  .legend { display: flex; justify-content: flex-end; align-items: center; gap: 1rem; margin: .1rem .3rem .5rem; font-size: .8rem; color: var(--ink-soft) }
   .legend i { display: inline-block; width: 1.5rem; height: .75rem; border-radius: 3px; margin-right: .35rem; vertical-align: -1px }
+  .legend label { display: flex; align-items: center; gap: .35rem; cursor: pointer }
+  .legend label i { margin-right: 0 }
+  .legend input { width: 1rem; height: 1rem; margin: 0; accent-color: var(--ink) }
   @media (max-width: 36rem) { .ce { justify-content: flex-end } .ce .ct { display: none } }
 
   /* scan */
@@ -403,41 +406,50 @@ async function entriesView(shared) {
 
 // ── month calendar (in the report) ──────────────────────────
 // ponytail: weeks start on Monday; read the locale's first day if anyone asks for Sunday
-function calendar(m, rows) {
+function calendar(m, all) {
   const [y, mo] = m.split('-').map(Number);
-  const byDay = {};
-  rows.forEach(r => (byDay[r.spent_on] ||= []).push(r));
-  const detail = h('div');
-  const cells = {};
-  const pick = d => {
-    Object.values(cells).forEach(c => c.classList.toggle('sel', c === cells[d]));
-    detail.replaceChildren(h('h3', { className: 'day' }, dayName(d)),
-      h('div', { className: 'list' }, byDay[d].map(r => itemRow(r, () => openSheet(r.shared, r, reportView),
-        h('div', { className: 's' }, r.shared ? `Shared, ${name(r.paid_by)} paid` : `${r.category}, just yours`)))));
-  };
+  const grid = h('div'), detail = h('div');
+  let picked = today();  // keeps the chosen day when shared is toggled
+  const showShared = h('input', { type: 'checkbox', checked: localStorage.getItem('cal_shared') !== 'off' });
+  showShared.onchange = () => { localStorage.setItem('cal_shared', showShared.checked ? 'on' : 'off'); draw(); };
   const chip = r => h('span', { className: `ce ${r.shared ? 'sh' : 'mine'} ${r.kind}` },
     h('span', { className: 'ct' }, r.description || r.category),
     h('span', { className: 'ca' }, (r.kind === 'income' ? '+' : '') + short(r.amount_cents / 100)));
-  const day = n => {
-    const d = `${m}-${String(n).padStart(2, '0')}`, list = byDay[d] || [];
-    const kids = [h('span', { className: 'dn' }, n), list.slice(0, 3).map(chip), list.length > 3 && h('span', { className: 'cm' }, `+${list.length - 3}`)];
-    const cell = list.length
-      ? h('button', { type: 'button', className: 'cd', onclick: () => pick(d),
-          ariaLabel: `${dayName(d)}: ${list.length} ${list.length === 1 ? 'entry' : 'entries'}, ${fmt(sum(list, 'expense'))} spent` }, kids)
-      : h('div', { className: 'cd' }, kids);
-    if (d === today()) cell.classList.add('today');
-    if (list.length) cells[d] = cell;
-    return cell;
-  };
-  const lead = (new Date(y, mo - 1, 1).getDay() + 6) % 7;
-  const grid = h('div', { className: 'cal-grid' },
-    [...Array(7)].map((_, i) => h('span', { className: 'wd', ariaHidden: 'true' },
-      new Date(2024, 0, 1 + i).toLocaleDateString(undefined, { weekday: 'short' }))),  // 1 Jan 2024 was a Monday
-    [...Array(lead)].map(() => h('span')),
-    [...Array(new Date(y, mo, 0).getDate())].map((_, i) => day(i + 1)));
-  if (byDay[today()]) pick(today());
-  return [h('div', { className: 'cal' }, grid,
-    h('div', { className: 'legend' }, h('span', {}, h('i', { className: 'mine' }), 'Yours'), h('span', {}, h('i', { className: 'sh' }), 'Shared'))), detail];
+
+  function draw() {
+    const byDay = {}, cells = {};
+    all.filter(r => showShared.checked || !r.shared).forEach(r => (byDay[r.spent_on] ||= []).push(r));
+    const pick = d => {
+      picked = d;
+      Object.values(cells).forEach(c => c.classList.toggle('sel', c === cells[d]));
+      detail.replaceChildren(...(byDay[d] ? [h('h3', { className: 'day' }, dayName(d)),
+        h('div', { className: 'list' }, byDay[d].map(r => itemRow(r, () => openSheet(r.shared, r, reportView),
+          h('div', { className: 's' }, r.shared ? `Shared, ${name(r.paid_by)} paid` : `${r.category}, just yours`))))] : []));
+    };
+    const day = n => {
+      const d = `${m}-${String(n).padStart(2, '0')}`, list = byDay[d] || [];
+      const kids = [h('span', { className: 'dn' }, n), list.slice(0, 3).map(chip), list.length > 3 && h('span', { className: 'cm' }, `+${list.length - 3}`)];
+      const cell = list.length
+        ? h('button', { type: 'button', className: 'cd', onclick: () => pick(d),
+            ariaLabel: `${dayName(d)}: ${list.length} ${list.length === 1 ? 'entry' : 'entries'}, ${fmt(sum(list, 'expense'))} spent` }, kids)
+        : h('div', { className: 'cd' }, kids);
+      if (d === today()) cell.classList.add('today');
+      if (list.length) cells[d] = cell;
+      return cell;
+    };
+    const lead = (new Date(y, mo - 1, 1).getDay() + 6) % 7;
+    grid.replaceChildren(h('div', { className: 'cal-grid' },
+      [...Array(7)].map((_, i) => h('span', { className: 'wd', ariaHidden: 'true' },
+        new Date(2024, 0, 1 + i).toLocaleDateString(undefined, { weekday: 'short' }))),  // 1 Jan 2024 was a Monday
+      [...Array(lead)].map(() => h('span')),
+      [...Array(new Date(y, mo, 0).getDate())].map((_, i) => day(i + 1))));
+    pick(picked);
+  }
+  draw();
+  return [h('div', { className: 'cal' },
+    h('div', { className: 'legend' }, h('span', {}, h('i', { className: 'mine' }), 'Yours'),
+      h('label', {}, showShared, h('i', { className: 'sh' }), 'Show shared')),
+    grid), detail];
 }
 
 // ── month-end report ────────────────────────────────────────
