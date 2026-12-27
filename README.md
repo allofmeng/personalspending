@@ -1,2 +1,48 @@
 # personalspending
-use google vision to read screenshot and auto enter into database.
+
+Bookkeeping for two people. Each person has private entries, and both share a common account.
+A month-end report shows who paid what, what each person's share is, and who owes whom.
+Bank screenshots can be scanned with Gemini.
+
+Static `index.html` on GitHub Pages, with Supabase (free tier) for the database and sign-in.
+
+## Setup (once)
+
+1. Create a free project at [supabase.com](https://supabase.com).
+2. **SQL Editor:** paste and run `schema.sql`.
+3. **Authentication → Sign In / Providers:** turn **off** "Allow new users to sign up". Keep Email enabled.
+   This matters: shared rows are visible to every signed-in user.
+4. **Authentication → URL Configuration:** set Site URL to `https://allofmeng.github.io/personalspending/`
+   and add `http://localhost:8000/` to Redirect URLs.
+5. **Authentication → Users → Invite user:** invite both email addresses.
+6. **Project Settings → API:** copy the Project URL and the anon/publishable key into `SUPABASE_URL` and
+   `SUPABASE_KEY` at the top of the script in `index.html`. The key is meant to be public; RLS protects the data.
+7. Set `CURRENCY` in `index.html` if it isn't HKD.
+8. GitHub repo **Settings → Pages:** deploy from branch `main`, folder `/`.
+
+Each person signs in once. Their name defaults to the part of the email before `@`; rename it in Supabase
+**Table Editor → people**.
+
+## Use
+
+- **Mine:** personal spending and income. Only you can see it.
+- **Shared:** joint entries. Set who paid and the payer's share (50% = even split, 0% = paid entirely for the other person).
+- **Report:** per-item split for the month, who owes whom this month, and the running balance.
+  **Settle up** records the repayment as a shared "Settlement" entry. **Download all (CSV)** is your backup.
+- **Scan:** upload a screenshot (needs your own free Gemini key from aistudio.google.com, kept in your browser)
+  or paste a JSON array. Review the rows, then save them as personal or shared. Rows that look already saved are unticked.
+
+## Free-tier notes
+
+- Supabase pauses a project after 7 days with no activity. Restore it from the dashboard; no data is lost.
+- The free tier has no backups. Download the CSV each month.
+- Supabase's built-in email sends only a few emails per hour. You stay signed in, so this rarely matters.
+
+## Develop
+
+Add `?demo` to the URL to use a fake in-memory backend with sample data (`demo-supabase.js`). No Supabase is needed.
+
+```sh
+python3 -m http.server 8000   # then open http://localhost:8000
+node split.test.mjs           # split-math self-check
+```

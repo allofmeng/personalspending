@@ -1,1057 +1,348 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Expense Scanner</title>
-  <link href="https://fonts.googleapis.com/css2?family=DM+Mono:ital,wght@0,400;0,500;1,400&family=Fraunces:ital,opsz,wght@0,9..144,300;0,9..144,600;1,9..144,300&display=swap" rel="stylesheet" />
-  <script src="https://accounts.google.com/gsi/client" async defer></script>
-  <style>
-    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
-    :root {
-      --bg: #0b0d0f; --surface: #131619; --surface2: #1a1e22; --border: #242a2f;
-      --accent: #7dd3fc; --accent-dim: rgba(125,211,252,0.1);
-      --green: #86efac; --green-dim: rgba(134,239,172,0.1);
-      --yellow: #fde68a; --red: #fca5a5; --red-dim: rgba(252,165,165,0.1);
-      --orange: #fdba74; --purple: #c4b5fd; --text: #dde4eb; --muted: #5a6675; --muted2: #3d4855;
-    }
-    body { background:var(--bg); color:var(--text); font-family:'DM Mono',monospace; min-height:100vh; display:flex; flex-direction:column; }
-    body::after { content:''; position:fixed; inset:0; background-image:linear-gradient(rgba(125,211,252,0.012) 1px,transparent 1px),linear-gradient(90deg,rgba(125,211,252,0.012) 1px,transparent 1px); background-size:48px 48px; pointer-events:none; z-index:0; }
-    * { position:relative; z-index:1; }
-    header { padding:1rem 1.75rem; border-bottom:1px solid var(--border); display:flex; align-items:center; justify-content:space-between; background:rgba(11,13,15,0.9); backdrop-filter:blur(10px); position:sticky; top:0; z-index:100; }
-    .logo { display:flex; align-items:baseline; gap:0.7rem; }
-    .logo h1 { font-family:'Fraunces',serif; font-size:1.4rem; font-weight:300; color:var(--accent); letter-spacing:-0.02em; }
-    .logo .ver { font-size:0.6rem; color:var(--muted); text-transform:uppercase; letter-spacing:0.15em; }
-    .pills { display:flex; gap:0.75rem; align-items:center; }
-    .pill { display:flex; align-items:center; gap:0.35rem; font-size:0.65rem; color:var(--muted); padding:0.25rem 0.6rem; background:var(--surface); border:1px solid var(--border); border-radius:20px; transition:all 0.2s; }
-    .pill .dot { width:5px; height:5px; border-radius:50%; background:var(--muted2); transition:all 0.3s; }
-    .pill.ok { color:var(--green); border-color:rgba(134,239,172,0.2); }
-    .pill.ok .dot { background:var(--green); box-shadow:0 0 4px var(--green); }
-    .config { background:var(--surface); border-bottom:1px solid var(--border); padding:1rem 1.75rem; display:grid; grid-template-columns:1fr 1.4fr 1.4fr auto; gap:0.75rem; align-items:end; }
-    @media(max-width:900px){ .config { grid-template-columns:1fr 1fr; } }
-    .field { display:flex; flex-direction:column; gap:0.3rem; }
-    .field label { font-size:0.58rem; text-transform:uppercase; letter-spacing:0.12em; color:var(--muted); }
-    .field input { background:var(--bg); border:1px solid var(--border); border-radius:4px; padding:0.45rem 0.7rem; color:var(--text); font-family:'DM Mono',monospace; font-size:0.75rem; outline:none; transition:border-color 0.2s,box-shadow 0.2s; }
-    .field input:focus { border-color:var(--accent); box-shadow:0 0 0 2px var(--accent-dim); }
-    .field input::placeholder { color:var(--muted2); }
-    .btn-connect { padding:0.45rem 1.1rem; height:34px; background:var(--accent); color:#0b0d0f; border:none; border-radius:4px; font-family:'DM Mono',monospace; font-size:0.72rem; font-weight:500; cursor:pointer; white-space:nowrap; transition:opacity 0.2s; }
-    .btn-connect:hover { opacity:0.85; }
-    .btn-connect:disabled { opacity:0.35; cursor:not-allowed; }
-    .btn-connect.connected { background:transparent; border:1px solid var(--green); color:var(--green); }
-    main { flex:1; display:grid; grid-template-columns:380px 1fr; }
-    @media(max-width:900px){ main { grid-template-columns:1fr; } }
-    .left { border-right:1px solid var(--border); padding:1.5rem 1.75rem; display:flex; flex-direction:column; gap:1rem; }
-    .right { padding:1.5rem 1.75rem; overflow-y:auto; }
-    .slabel { font-size:0.58rem; text-transform:uppercase; letter-spacing:0.15em; color:var(--muted); margin-bottom:0.6rem; display:block; }
-    .dropzone { border:1.5px dashed var(--border); border-radius:7px; padding:2rem 1.25rem; text-align:center; cursor:pointer; background:var(--surface); position:relative; transition:border-color 0.2s,background 0.2s; }
-    .dropzone:hover, .dropzone.over { border-color:var(--accent); background:var(--accent-dim); }
-    .dropzone .di { font-size:2rem; display:block; margin-bottom:0.6rem; }
-    .dropzone p { font-size:0.72rem; color:var(--muted); line-height:1.7; }
-    .dropzone strong { color:var(--text); }
-    .preview { position:relative; border-radius:7px; overflow:hidden; border:1px solid var(--border); }
-    .preview img { width:100%; max-height:260px; object-fit:contain; display:block; background:var(--surface2); }
-    .preview-rm { position:absolute; top:0.4rem; right:0.4rem; background:rgba(0,0,0,0.8); border:1px solid var(--border); color:var(--red); border-radius:3px; padding:0.15rem 0.45rem; font-size:0.62rem; cursor:pointer; font-family:'DM Mono',monospace; }
-    .date-row { display:grid; grid-template-columns:1fr 1fr; gap:0.6rem; }
-    .date-row input[type=date] { background:var(--surface); border:1px solid var(--border); border-radius:4px; padding:0.4rem 0.6rem; color:var(--text); font-family:'DM Mono',monospace; font-size:0.72rem; outline:none; width:100%; transition:border-color 0.2s; }
-    .date-row input[type=date]:focus { border-color:var(--accent); }
-    .date-row input[type=date]::-webkit-calendar-picker-indicator { filter:invert(0.5); }
-    /* split scan button */
-    .scan-wrap { display:flex; border-radius:6px; overflow:hidden; }
-    .btn-scan { flex:1; padding:0.8rem 1rem; background:var(--accent); color:#0b0d0f; border:none; font-family:'Fraunces',serif; font-size:1rem; font-weight:600; cursor:pointer; transition:opacity 0.2s; display:flex; align-items:center; justify-content:center; gap:0.4rem; }
-    .btn-scan:hover { opacity:0.88; }
-    .btn-scan:disabled { opacity:0.3; cursor:not-allowed; }
-    .btn-scan-toggle { width:42px; background:var(--accent); color:#0b0d0f; border:none; border-left:1.5px solid rgba(0,0,0,0.2); cursor:pointer; font-size:0.75rem; display:flex; align-items:center; justify-content:center; transition:opacity 0.2s; flex-shrink:0; position:relative; }
-    .btn-scan-toggle:hover { opacity:0.85; }
-    .btn-scan-toggle:disabled { opacity:0.3; cursor:not-allowed; }
-    .btn-scan-toggle.ollama { background:var(--purple); border-left-color:rgba(0,0,0,0.2); }
-    .btn-scan.ollama { background:var(--purple); }
-    .scan-mode-tip { font-size:0.6rem; color:var(--muted); text-align:center; margin-top:0.3rem; }
-
-    /* input mode tabs */
-    .mode-tabs { display:flex; gap:0; border:1px solid var(--border); border-radius:6px; overflow:hidden; margin-bottom:0.75rem; }
-    .mode-tab { flex:1; padding:0.45rem 0.5rem; background:var(--surface); color:var(--muted); border:none; font-family:'DM Mono',monospace; font-size:0.65rem; cursor:pointer; transition:background 0.15s,color 0.15s; text-align:center; border-right:1px solid var(--border); }
-    .mode-tab:last-child { border-right:none; }
-    .mode-tab.active { background:var(--surface2); color:var(--text); }
-    .mode-tab:hover:not(.active) { color:var(--accent); }
-
-    /* paste panel */
-    .paste-panel { display:none; flex-direction:column; gap:0.6rem; }
-    .paste-panel.visible { display:flex; }
-    .paste-box {
-      background:var(--surface); border:1.5px dashed var(--border); border-radius:7px;
-      padding:0.75rem; min-height:140px; resize:vertical;
-      color:var(--text); font-family:'DM Mono',monospace; font-size:0.7rem;
-      line-height:1.6; outline:none; width:100%; transition:border-color 0.2s;
-    }
-    .paste-box:focus { border-color:var(--accent); }
-    .paste-box::placeholder { color:var(--muted2); }
-    .btn-paste-load {
-      padding:0.8rem; background:var(--accent); color:#0b0d0f;
-      border:none; border-radius:6px;
-      font-family:'Fraunces',serif; font-size:1rem; font-weight:600;
-      cursor:pointer; transition:opacity 0.2s;
-      display:flex; align-items:center; justify-content:center; gap:0.4rem;
-    }
-    .btn-paste-load:hover { opacity:0.88; }
-    .btn-paste-load:disabled { opacity:0.3; cursor:not-allowed; }
-    .paste-hint { font-size:0.6rem; color:var(--muted); line-height:1.8; padding:0.6rem 0.75rem; background:var(--surface); border-radius:5px; border:1px solid var(--border); }
-    .paste-hint strong { color:var(--muted2); display:block; margin-bottom:0.2rem; }
-    .paste-hint code { color:var(--accent); }
-    .progress { display:none; flex-direction:column; gap:0.4rem; }
-    .progress.on { display:flex; }
-    .prog-track { height:2px; background:var(--border); border-radius:2px; overflow:hidden; }
-    .prog-fill { height:100%; background:var(--accent); border-radius:2px; animation:progAnim 2s ease-in-out infinite; }
-    @keyframes progAnim { 0%{width:5%} 60%{width:75%} 100%{width:95%} }
-    .prog-txt { font-size:0.68rem; color:var(--muted); }
-    .errmsg { background:var(--red-dim); border:1px solid rgba(252,165,165,0.25); border-radius:5px; padding:0.65rem 0.9rem; font-size:0.72rem; color:var(--red); display:none; }
-    .errmsg.on { display:block; }
-    .hint { background:var(--surface); border:1px solid var(--border); border-radius:5px; padding:0.75rem 1rem; font-size:0.62rem; color:var(--muted); line-height:1.9; }
-    .hint strong { color:var(--muted2); display:block; margin-bottom:0.2rem; }
-    .hint a { color:var(--accent); text-decoration:none; }
-    .empty { height:100%; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:0.6rem; color:var(--muted); font-size:0.75rem; text-align:center; }
-    .empty .ico { font-size:2.5rem; opacity:0.35; }
-    .dup-banner { background:rgba(253,186,116,0.08); border:1px solid rgba(253,186,116,0.3); border-radius:6px; padding:0.75rem 1rem; margin-bottom:1.25rem; font-size:0.72rem; color:var(--orange); display:none; }
-    .dup-banner.on { display:block; }
-    .dup-banner strong { display:block; margin-bottom:0.3rem; }
-    .action-row { display:flex; align-items:center; gap:0.75rem; margin-bottom:1.25rem; flex-wrap:wrap; }
-    .btn-push { padding:0.42rem 1rem; background:transparent; border:1.5px solid var(--green); color:var(--green); border-radius:4px; font-family:'DM Mono',monospace; font-size:0.72rem; cursor:pointer; transition:background 0.2s,color 0.2s; display:flex; align-items:center; gap:0.35rem; }
-    .btn-push:hover { background:var(--green); color:#0b0d0f; }
-    .btn-push:disabled { opacity:0.35; cursor:not-allowed; }
-    .btn-csv { padding:0.42rem 1rem; background:transparent; border:1px solid var(--border); color:var(--muted); border-radius:4px; font-family:'DM Mono',monospace; font-size:0.72rem; cursor:pointer; transition:border-color 0.2s,color 0.2s; }
-    .btn-csv:hover { border-color:var(--accent); color:var(--accent); }
-    .push-count { margin-left:auto; font-size:0.65rem; color:var(--muted); }
-    .tx-list { display:flex; flex-direction:column; gap:0.45rem; margin-bottom:1.25rem; }
-    .tx-card { border-radius:6px; padding:0.75rem 1rem; display:flex; align-items:center; gap:0.75rem; border:1px solid var(--border); background:var(--surface); transition:border-color 0.15s; animation:fadeUp 0.2s ease; }
-    @keyframes fadeUp { from{opacity:0;transform:translateY(5px)} to{opacity:1;transform:none} }
-    .tx-card:hover { border-color:var(--muted2); }
-    .tx-card.dup-exact { background:rgba(252,165,165,0.05); border-color:rgba(252,165,165,0.25); }
-    .tx-card.dup-fuzzy { background:rgba(253,186,116,0.05); border-color:rgba(253,186,116,0.2); }
-    .tx-icon { width:34px; height:34px; border-radius:7px; background:var(--surface2); display:flex; align-items:center; justify-content:center; font-size:0.9rem; flex-shrink:0; }
-    .tx-body { flex:1; min-width:0; }
-    .tx-name { font-size:0.8rem; color:var(--text); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; margin-bottom:0.25rem; }
-    .tx-meta { display:flex; align-items:center; gap:0.5rem; flex-wrap:wrap; }
-    .tx-cat-sel { background:var(--surface2); border:1px solid var(--border); border-radius:3px; color:var(--muted); font-family:'DM Mono',monospace; font-size:0.62rem; padding:0.12rem 0.35rem; outline:none; cursor:pointer; }
-    .tx-date-inp { background:var(--surface2); border:1px solid var(--border); border-radius:3px; color:var(--muted); font-family:'DM Mono',monospace; font-size:0.62rem; padding:0.12rem 0.35rem; outline:none; width:110px; }
-    .dup-tag { font-size:0.58rem; padding:0.1rem 0.4rem; border-radius:20px; font-weight:500; }
-    .dup-tag.exact { background:var(--red-dim); color:var(--red); border:1px solid rgba(252,165,165,0.25); }
-    .dup-tag.fuzzy { background:rgba(253,186,116,0.1); color:var(--orange); border:1px solid rgba(253,186,116,0.25); }
-    .tx-right { display:flex; flex-direction:column; align-items:flex-end; gap:0.3rem; flex-shrink:0; }
-    .tx-amt { font-size:0.9rem; font-weight:500; }
-    .tx-amt.expense { color:var(--yellow); }
-    .tx-amt.income { color:var(--green); }
-    .tx-del { background:none; border:none; color:var(--muted2); cursor:pointer; font-size:0.62rem; font-family:'DM Mono',monospace; transition:color 0.15s; }
-    .tx-del:hover { color:var(--red); }
-    .tx-toggle { background:none; border:1px solid var(--border); border-radius:3px; color:var(--muted); cursor:pointer; font-size:0.6rem; font-family:'DM Mono',monospace; padding:0.1rem 0.35rem; transition:all 0.15s; }
-    .tx-toggle:hover { border-color:var(--orange); color:var(--orange); }
-    .tx-toggle.forced { border-color:var(--green); color:var(--green); }
-    .summary { background:var(--surface); border:1px solid var(--border); border-radius:6px; padding:1rem 1.25rem; margin-bottom:1.25rem; }
-    .summary h3 { font-size:0.58rem; text-transform:uppercase; letter-spacing:0.15em; color:var(--muted); margin-bottom:0.85rem; }
-    .sum-grid { display:grid; grid-template-columns:repeat(3,1fr); gap:0.35rem 1rem; }
-    .sum-row { display:flex; justify-content:space-between; font-size:0.7rem; }
-    .sum-row .k { color:var(--muted); }
-    .sum-row .v { color:var(--text); }
-    .toast { position:fixed; bottom:1.5rem; right:1.5rem; background:var(--surface2); border:1px solid var(--border); border-radius:7px; padding:0.7rem 1.1rem; font-size:0.75rem; color:var(--text); opacity:0; transform:translateY(8px); transition:opacity 0.25s,transform 0.25s; pointer-events:none; z-index:999; max-width:300px; }
-    .toast.on { opacity:1; transform:none; }
-    .toast.ok { border-color:rgba(134,239,172,0.3); color:var(--green); }
-    .toast.err { border-color:rgba(252,165,165,0.3); color:var(--red); }
-    .toast.warn { border-color:rgba(253,186,116,0.3); color:var(--orange); }
-    footer { padding:0.6rem 1.75rem; border-top:1px solid var(--border); font-size:0.58rem; color:var(--muted2); display:flex; justify-content:space-between; }
-  </style>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Spending</title>
+<style>
+  :root { --bg:#111; --fg:#eee; --mut:#999; --line:#333; --acc:#4ade80; --red:#f87171; color-scheme:dark; font-family:system-ui,sans-serif }
+  body { margin:0; background:var(--bg); color:var(--fg) }
+  header { display:flex; gap:.75rem; align-items:center; flex-wrap:wrap; padding:.75rem 1rem; border-bottom:1px solid var(--line) }
+  nav a { color:var(--mut); text-decoration:none; padding:.3rem .6rem; border-radius:4px }
+  nav a.on { color:#000; background:var(--acc) }
+  main { padding:1rem; max-width:1000px; margin:auto }
+  form, .row { display:flex; flex-wrap:wrap; gap:.5rem; align-items:end; margin:0 0 1rem }
+  label { display:flex; flex-direction:column; gap:.2rem; font-size:.75rem; color:var(--mut) }
+  input, select, button, textarea { font:inherit; padding:.4rem; background:#1c1c1c; color:var(--fg); border:1px solid var(--line); border-radius:4px }
+  textarea { width:100%; box-sizing:border-box }
+  button { cursor:pointer }
+  .pri { background:var(--acc); color:#000; border:0 }
+  .wrap { overflow-x:auto }
+  table { border-collapse:collapse; width:100%; font-size:.9rem; margin-bottom:1rem }
+  th, td { text-align:left; padding:.35rem .5rem; border-bottom:1px solid var(--line) }
+  .n { text-align:right; font-variant-numeric:tabular-nums }
+  .income { color:var(--acc) }
+  .dup { color:var(--red) }
+  .mut { color:var(--mut) }
+  .big { font-size:1.4rem }
+  [hidden] { display:none !important }
+</style>
 </head>
 <body>
 <header>
-  <div class="logo">
-    <h1>Expense Scanner</h1>
-    <span class="ver">// gemini + sheets + dedup</span>
-  </div>
-  <div class="pills">
-    <div class="pill" id="pillGemini"><div class="dot"></div>Gemini</div>
-    <div class="pill" id="pillDrive"><div class="dot"></div>Drive</div>
-    <div class="pill" id="pillOllama"><div class="dot"></div>Ollama</div>
-  </div>
+  <strong>Spending</strong>
+  <nav id="nav" hidden><a href="#mine">Mine</a> <a href="#shared">Shared</a> <a href="#report">Report</a> <a href="#scan">Scan</a></nav>
+  <input type="month" id="month" aria-label="Month" hidden>
+  <span class="mut" id="who"></span>
+  <button id="out" hidden>Sign out</button>
 </header>
-<div class="config">
-  <div class="field">
-    <label>Gemini API Key</label>
-    <input type="password" id="cfgGemini" placeholder="AIza..." />
-  </div>
-  <div class="field">
-    <label>Google OAuth Client ID</label>
-    <input type="text" id="cfgClient" placeholder="xxxxxx.apps.googleusercontent.com" />
-  </div>
-  <div class="field">
-    <label>Spreadsheet ID</label>
-    <input type="text" id="cfgSheet" placeholder="From your Google Sheet URL" />
-  </div>
-  <button class="btn-connect" id="btnConnect" disabled>Connect Drive</button>
-  <div class="field" style="grid-column:1/-1;display:grid;grid-template-columns:1fr auto;gap:0.75rem;align-items:end;padding-top:0.5rem;border-top:1px solid var(--border);margin-top:0.25rem;">
-    <div>
-      <label style="font-size:0.58rem;text-transform:uppercase;letter-spacing:0.12em;color:var(--muted);display:block;margin-bottom:0.3rem;">Ollama URL <span style="color:var(--muted2)">(optional fallback · llama3.2-vision)</span></label>
-      <input type="text" id="cfgOllama" placeholder="http://localhost:11434" style="width:100%;background:var(--bg);border:1px solid var(--border);border-radius:4px;padding:0.45rem 0.7rem;color:var(--text);font-family:'DM Mono',monospace;font-size:0.75rem;outline:none;" />
-    </div>
-    <button id="btnTestOllama" style="height:34px;padding:0 1rem;background:transparent;border:1px solid var(--border);color:var(--muted);border-radius:4px;font-family:'DM Mono',monospace;font-size:0.72rem;cursor:pointer;white-space:nowrap;transition:all 0.2s;" onmouseover="this.style.borderColor='var(--accent)';this.style.color='var(--accent)'" onmouseout="this.style.borderColor='var(--border)';this.style.color='var(--muted)'">Test connection</button>
-  </div>
-</div>
-<main>
-  <div class="left">
-    <div>
-      <span class="slabel">01 — Input Method</span>
-      <div class="mode-tabs">
-        <button class="mode-tab active" id="tabUpload">📱 Upload & Scan</button>
-        <button class="mode-tab" id="tabPaste">✦ Paste from Claude</button>
-      </div>
+<main id="main"></main>
+<script type="module">
+import { settle } from './split.js';
+// ?demo swaps in an in-memory fake backend with sample data, for previewing the design. Nothing is saved.
+const DEMO = new URLSearchParams(location.search).has('demo');
+const { createClient } = await import(DEMO ? './demo-supabase.js' : 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm');
+if (DEMO) document.querySelector('header strong').textContent = 'Spending · DEMO';
 
-      <!-- UPLOAD PANEL -->
-      <div id="uploadPanel">
-        <!-- hidden file input lives outside the dropzone so click is reliable -->
-        <input type="file" id="fileInp" accept="image/*" style="display:none" />
-        <div class="dropzone" id="dropzone">
-          <span class="di">📱</span>
-          <p><strong>Drop screenshot here</strong><br/>or <span style="color:var(--accent);text-decoration:underline;cursor:pointer">click to browse</span><br/><span style="color:var(--muted2);font-size:0.67rem">Bank app · Payment app · Receipt</span></p>
-        </div>
-        <div class="preview" id="previewWrap" style="display:none">
-          <img id="previewImg" src="" alt="" />
-          <button class="preview-rm" id="btnRemove">✕</button>
-        </div>
-      </div>
+// Supabase → Project Settings → API. This key is meant to be public; the RLS rules in schema.sql protect the data.
+const SUPABASE_URL = 'https://YOUR-PROJECT.supabase.co';
+const SUPABASE_KEY = 'YOUR-ANON-OR-PUBLISHABLE-KEY';
+const CURRENCY = 'HKD';
+const GEMINI_MODELS = ['gemini-2.5-flash', 'gemini-2.5-flash-lite'];  // tried in order when one is overloaded
+const CATS = ['Bills', 'Subscriptions', 'Entertainment', 'Food & Drink', 'Groceries', 'Health & Wellbeing', 'Savings',
+  'Shopping', 'Transport', 'Travel', 'Business', 'Gifts', 'Income'];
+const SETTLE = 'Settlement';
+const PAGE = 1000;  // Supabase's default max rows per request
 
-      <!-- PASTE PANEL -->
-      <div class="paste-panel" id="pastePanel">
-        <div class="paste-hint">
-          <strong>✦ How to use Claude vision</strong>
-          1. Upload your screenshot <strong>in this Claude chat</strong><br/>
-          2. Ask: <code>"extract transactions as JSON"</code><br/>
-          3. Copy the JSON array Claude returns<br/>
-          4. Paste it below and click Load
-        </div>
-        <textarea class="paste-box" id="pasteBox" placeholder='Paste Claude JSON output here...&#10;&#10;Example:&#10;[{"description":"KMB / LWB","amount":11.5,"type":"expense","category":"Transport","date":"2026-04-13","datetime":"2026-04-13T08:44:00"}]'></textarea>
-        <button class="btn-paste-load" id="btnPasteLoad">Load Transactions →</button>
-        <div class="errmsg" id="pasteErr"></div>
-      </div>
-    </div>
-
-    <div>
-      <span class="slabel">02 — Transaction Date Range</span>
-      <div class="date-row">
-        <input type="date" id="dateFrom" />
-        <input type="date" id="dateTo" />
-      </div>
-      <div style="font-size:0.62rem;color:var(--muted);margin-top:0.4rem">Used to fetch existing entries for duplicate check</div>
-    </div>
-    <div style="font-size:0.6rem;color:var(--muted2);line-height:1.8;padding:0.6rem 0.75rem;background:var(--surface);border-radius:5px;border:1px solid var(--border);">
-      <strong style="color:var(--muted);display:block;margin-bottom:0.2rem;">⚠ Ollama + HTTPS note</strong>
-      GitHub Pages is HTTPS. Browsers block calls to <code style="color:var(--accent)">http://localhost</code> from HTTPS pages.<br/>
-      Fix: start Ollama with <code style="color:var(--accent)">OLLAMA_ORIGINS=https://yourusername.github.io ollama serve</code><br/>
-      Or run the app locally via <code style="color:var(--accent)">python3 -m http.server</code> for Ollama to work.
-    </div>
-    <div id="scanControls">
-      <div class="scan-wrap">
-        <button class="btn-scan" id="btnScan" disabled>
-          <span id="btnScanLabel">Scan with Gemini</span><span>→</span>
-        </button>
-        <button class="btn-scan-toggle" id="btnScanToggle" title="Switch scan engine">
-          <span id="btnScanToggleIcon">🤖</span>
-        </button>
-      </div>
-      <div class="scan-mode-tip" id="scanModeTip">Using Gemini (cloud) · click 🤖 to switch</div>
-    </div>
-    <button id="btnRestore" style="display:none;padding:0.45rem 1rem;background:transparent;border:1px solid var(--border);color:var(--muted);border-radius:5px;font-family:'DM Mono',monospace;font-size:0.7rem;cursor:pointer;transition:border-color 0.2s,color 0.2s;" onmouseover="this.style.borderColor='var(--yellow)';this.style.color='var(--yellow)'" onmouseout="this.style.borderColor='var(--border)';this.style.color='var(--muted)'">↩ restore last scan</button>
-    <div class="progress" id="progress">
-      <div class="prog-track"><div class="prog-fill"></div></div>
-      <span class="prog-txt" id="progTxt">Analysing screenshot...</span>
-    </div>
-    <div class="errmsg" id="errmsg"></div>
-    <div class="hint">
-      <strong>Setup Guide</strong>
-      1. Free Gemini key → <a href="https://aistudio.google.com" target="_blank">aistudio.google.com</a><br/>
-      2. OAuth Client ID → <a href="https://console.cloud.google.com" target="_blank">console.cloud.google.com</a><br/>
-      &nbsp;&nbsp;Enable: Sheets API + Drive API<br/>
-      &nbsp;&nbsp;Type: Web app · add your GitHub Pages origin<br/>
-      3. Sheet ID from your spreadsheet URL
-    </div>
-  </div>
-  <div class="right">
-    <div class="empty" id="emptyState">
-      <span class="ico">🧾</span>
-      <span>Scan a screenshot to extract transactions<br/>Duplicates will be flagged automatically</span>
-    </div>
-    <div id="results" style="display:none">
-      <div class="dup-banner" id="dupBanner">
-        <strong>⚠ Possible duplicates detected</strong>
-        <span id="dupBannerText"></span>
-      </div>
-      <div class="action-row">
-        <button class="btn-push" id="btnPush" disabled>↑ Push to Sheets</button>
-        <button class="btn-csv" id="btnCsv">⬇ CSV</button>
-        <span class="push-count" id="pushCount"></span>
-      </div>
-      <div class="tx-list" id="txList"></div>
-      <div class="summary">
-        <h3>New Transactions Summary</h3>
-        <div class="sum-grid" id="sumGrid"></div>
-      </div>
-    </div>
-  </div>
-</main>
-<footer>
-  <span>Settings saved to browser · <a href="#" id="clearStorage" style="color:var(--muted);text-decoration:underline">clear saved keys</a></span>
-  <span id="footerInfo"></span>
-</footer>
-<div class="toast" id="toast"></div>
-<script>
-const CATS=['Bills','Subscriptions','Entertainment','Food & Drink','Groceries','Health & Wellbeing','Savings','Shopping','Transport','Travel','Business','Gifts','Income'];
-const CAT_ICON={Bills:'🏠',Subscriptions:'📺',Entertainment:'🎬','Food & Drink':'🍜',Groceries:'🛒','Health & Wellbeing':'💊',Savings:'🏦',Shopping:'🛍️',Transport:'🚌',Travel:'✈️',Business:'💼',Gifts:'🎁',Income:'💰'};
-let imgB64=null,imgMime='image/jpeg',scanned=[],existingRows=[],accessToken=null,tokenClient=null,scanMode='gemini';
-const $=id=>document.getElementById(id);
-const cfgGemini=$('cfgGemini'),cfgClient=$('cfgClient'),cfgSheet=$('cfgSheet'),btnConnect=$('btnConnect'),btnScan=$('btnScan');
-const dropzone=$('dropzone'),fileInp=$('fileInp'),previewWrap=$('previewWrap'),previewImg=$('previewImg'),btnRemove=$('btnRemove');
-const dateFrom=$('dateFrom'),dateTo=$('dateTo'),progress=$('progress'),progTxt=$('progTxt'),errmsg=$('errmsg');
-const emptyState=$('emptyState'),results=$('results'),dupBanner=$('dupBanner'),dupBannerText=$('dupBannerText');
-const btnPush=$('btnPush'),btnCsv=$('btnCsv'),pushCount=$('pushCount'),txList=$('txList'),sumGrid=$('sumGrid');
-(function(){const n=new Date(),y=n.getFullYear(),m=String(n.getMonth()+1).padStart(2,'0');dateFrom.value=`${y}-${m}-01`;const l=new Date(y,n.getMonth()+1,0).getDate();dateTo.value=`${y}-${m}-${String(l).padStart(2,'0')}`;})();
-// localStorage persistence
-const STORAGE_KEYS={gemini:'expense_gemini',client:'expense_client',sheet:'expense_sheet',ollama:'expense_ollama'};
-(function loadSaved(){try{const g=localStorage.getItem(STORAGE_KEYS.gemini),c=localStorage.getItem(STORAGE_KEYS.client),s=localStorage.getItem(STORAGE_KEYS.sheet),o=localStorage.getItem(STORAGE_KEYS.ollama);if(g)cfgGemini.value=g;if(c)cfgClient.value=c;if(s)cfgSheet.value=s;if(o&&document.getElementById('cfgOllama'))document.getElementById('cfgOllama').value=o;if(g||c||s){onConfig();}}catch(e){}})();
-[cfgGemini,cfgClient,cfgSheet].forEach(el=>el.addEventListener('input',onConfig));
-function onConfig(){
-  $('pillGemini').className='pill'+(cfgGemini.value.startsWith('AIza')?' ok':'');
-  btnConnect.disabled=!(cfgClient.value.includes('.apps.')&&cfgSheet.value.trim().length>10);
-  updateScanBtn();
-  if(cfgSheet.value.trim())$('footerInfo').textContent='sheet: '+cfgSheet.value.trim().slice(0,22)+'…';
-  try{
-    if(cfgGemini.value)localStorage.setItem(STORAGE_KEYS.gemini,cfgGemini.value);
-    if(cfgClient.value)localStorage.setItem(STORAGE_KEYS.client,cfgClient.value);
-    if(cfgSheet.value)localStorage.setItem(STORAGE_KEYS.sheet,cfgSheet.value);
-    const ollamaEl=document.getElementById('cfgOllama');
-    if(ollamaEl&&ollamaEl.value)localStorage.setItem(STORAGE_KEYS.ollama,ollamaEl.value);
-  }catch(e){}
-}
-function updateScanBtn(){
-  const ollamaEl=document.getElementById('cfgOllama');
-  const ollamaReady=ollamaEl&&ollamaEl.value.trim().length>0;
-  const geminiReady=cfgGemini.value.startsWith('AIza');
-  if(scanMode==='ollama'){
-    btnScan.disabled=!(imgB64&&ollamaReady);
-  } else {
-    btnScan.disabled=!(imgB64&&geminiReady);
-  }
-}
-btnConnect.addEventListener('click',()=>{if(accessToken){revokeAuth();return;}if(!window.google){toast('Google API not loaded yet','err');return;}tokenClient=google.accounts.oauth2.initTokenClient({client_id:cfgClient.value.trim(),scope:'https://www.googleapis.com/auth/spreadsheets',callback:r=>{if(r.error){toast('Auth error: '+r.error,'err');return;}accessToken=r.access_token;$('pillDrive').className='pill ok';btnConnect.textContent='✓ Connected';btnConnect.className='btn-connect connected';btnPush.disabled=false;toast('Connected to Google Sheets!','ok');}});tokenClient.requestAccessToken({prompt:'consent'});});
-function revokeAuth(){if(accessToken)google.accounts.oauth2.revoke(accessToken);accessToken=null;$('pillDrive').className='pill';btnConnect.textContent='Connect Drive';btnConnect.className='btn-connect';btnPush.disabled=true;}
-fileInp.addEventListener('change',e=>loadFile(e.target.files[0]));
-// Explicit click → open file picker (works on all browsers including mobile)
-dropzone.addEventListener('click',()=>fileInp.click());
-dropzone.addEventListener('dragover',e=>{e.preventDefault();dropzone.classList.add('over');});
-dropzone.addEventListener('dragleave',()=>dropzone.classList.remove('over'));
-dropzone.addEventListener('drop',e=>{e.preventDefault();dropzone.classList.remove('over');loadFile(e.dataTransfer.files[0]);});
-btnRemove.addEventListener('click',()=>{imgB64=null;previewWrap.style.display='none';dropzone.style.display='';fileInp.value='';updateScanBtn();});
-function loadFile(f){if(!f?.type.startsWith('image/'))return;imgMime=f.type;const r=new FileReader();r.onload=e=>{imgB64=e.target.result.split(',')[1];previewImg.src=e.target.result;previewWrap.style.display='block';dropzone.style.display='none';errmsg.classList.remove('on');updateScanBtn();};r.readAsDataURL(f);}
-btnScan.addEventListener('click',doScan);
-
-// ── MODEL FALLBACK CHAIN ──────────────────────────────────────
-const GEMINI_MODELS=[
-  'gemini-2.5-flash',
-  'gemini-2.5-flash-lite-preview-06-17',
-  'gemini-2.0-flash-001'
-];
-
-// ── OLLAMA CALLER ─────────────────────────────────────────────
-async function callOllama(imageB64, prompt){
-  const ollamaEl = document.getElementById('cfgOllama');
-  const base = (ollamaEl?.value||'').trim().replace(/\/+$/,'');
-  if(!base) throw new Error('No Ollama URL configured');
-
-  progTxt.textContent='Trying Ollama llama3.2-vision (local)...';
-  console.log('[Ollama] calling', base);
-
-  const resp = await fetch(`${base}/api/generate`, {
-    method:'POST',
-    headers:{'Content-Type':'application/json'},
-    body: JSON.stringify({
-      model: 'llama3.2-vision',
-      prompt: prompt,
-      images: [imageB64],   // Ollama vision: base64 array
-      stream: false,
-      options:{ temperature:0.1, num_predict:8192 }
-    })
-  });
-
-  if(!resp.ok){
-    const txt = await resp.text();
-    throw new Error(`Ollama HTTP ${resp.status}: ${txt.slice(0,100)}`);
-  }
-  const data = await resp.json();
-  const raw = data.response||'';
-  if(!raw) throw new Error('Ollama returned empty response');
-  console.log('[Ollama raw response]', raw);
-  return { raw, model:'ollama/llama3.2-vision' };
-}
-
-async function testOllamaConnection(){
-  const ollamaEl = document.getElementById('cfgOllama');
-  const base = (ollamaEl?.value||'').trim().replace(/\/+$/,'');
-  if(!base){ toast('Enter an Ollama URL first','warn'); return; }
-  const btn = document.getElementById('btnTestOllama');
-  btn.textContent='Testing...';
-  try{
-    const resp = await fetch(`${base}/api/tags`,{signal:AbortSignal.timeout(5000)});
-    if(!resp.ok) throw new Error('HTTP '+resp.status);
-    const data = await resp.json();
-    const models = (data.models||[]).map(m=>m.name);
-    const hasGemma = models.some(m=>m.includes('gemma3'));
-    if(hasGemma){
-      $('pillOllama').className='pill ok';
-      toast('Ollama connected — llama3.2-vision ready ✓','ok');
-    } else {
-      $('pillOllama').className='pill';
-      toast('Ollama connected but llama3.2-vision not found. Run: ollama pull llama3.2-vision','warn');
-    }
-    localStorage.setItem(STORAGE_KEYS.ollama, base);
-  }catch(e){
-    $('pillOllama').className='pill';
-    toast('Ollama not reachable: '+e.message,'err');
-  } finally { btn.textContent='Test connection'; }
-}
-
-// ── TRUNCATED JSON REPAIR ────────────────────────────────────
-function repairTruncatedJSON(raw){
-  try{
-    // Strip fences
-    let s=raw.replace(/```json\s*/gi,'').replace(/```\s*/g,'').trim();
-    const start=s.indexOf('[');
-    if(start===-1) return null;
-    s=s.slice(start);
-
-    // Count open/close braces to find where it cut off
-    let depth=0, lastCompleteObj=-1;
-    for(let i=0;i<s.length;i++){
-      if(s[i]==='{') depth++;
-      if(s[i]==='}'){
-        depth--;
-        if(depth===0) lastCompleteObj=i; // end of a complete top-level object
-      }
-    }
-
-    if(lastCompleteObj===-1) return null;
-
-    // Slice to last complete object and close the array
-    const repaired=s.slice(0,lastCompleteObj+1)+']';
-    JSON.parse(repaired); // validate
-    console.log('[repair] salvaged truncated response, closed array after last complete object');
-    return repaired;
-  }catch(e){
-    console.warn('[repair] could not repair truncated JSON:',e.message);
-    return null;
-  }
-}
-
-// ── ROBUST JSON EXTRACTOR ─────────────────────────────────────
-function extractJSON(raw){
-  // always log raw for debugging
-  console.log('[Gemini raw response]', raw);
-
-  // 1. strip markdown fences and common wrappers
-  let s = raw
-    .replace(/```json\s*/gi, '')
-    .replace(/```\s*/g, '')
-    .trim();
-
-  // 2. if model returned an explanation instead of JSON, try to pull out any embedded array
-  // handles cases like: "Here are the transactions: [...]" or "I found: [...]"
-  const start = s.indexOf('[');
-  const end   = s.lastIndexOf(']');
-
-  if(start === -1 || end === -1 || end <= start){
-    // 3. last resort: model may have returned a single object {} instead of array
-    const objStart = s.indexOf('{'), objEnd = s.lastIndexOf('}');
-    if(objStart !== -1 && objEnd > objStart){
-      const obj = JSON.parse(s.slice(objStart, objEnd+1));
-      return [obj]; // wrap single object in array
-    }
-    // Show the actual model response in the error so user can see what happened
-    const preview = s.slice(0,200).replace(/\n/g,' ');
-    throw new Error('Model did not return JSON. Response was: "' + preview + '"');
-  }
-
-  s = s.slice(start, end+1);
-
-  // 4. fix common model JSON mistakes
-  s = s
-    .replace(/,\s*([}\]])/g, '$1')                    // trailing commas
-    .replace(/([{,]\s*)'([^']+)'\s*:/g, '$1"$2":')   // single-quoted keys
-    .replace(/:\s*'([^']*?)'/g, ':"$1"')               // single-quoted string values
-    .replace(/:\s*True\b/g, ':true')                  // Python-style booleans
-    .replace(/:\s*False\b/g, ':false')
-    .replace(/:\s*None\b/g, ':null')
-    .replace(/([{,]\s*)(\w+)\s*:/g, '$1"$2":');     // unquoted keys
-
-  try{
-    return JSON.parse(s);
-  } catch(parseErr){
-    // 5. try stripping any non-JSON suffix after the last valid ]
-    const clean = s.replace(/\].*$/s, ']');
-    try { return JSON.parse(clean); } catch(_){}
-    const preview = s.slice(0,200).replace(/\n/g,' ');
-    throw new Error('JSON parse failed: ' + parseErr.message + ' — Response: "' + preview + '"');
-  }
-}
-
-// ── GEMINI CALL WITH RETRY + FALLBACK ────────────────────────
-async function callGeminiWithFallback(prompt, imageB64, imageMime){
-  const RETRIES=3;
-  let lastErr;
-  for(const model of GEMINI_MODELS){
-    for(let attempt=1;attempt<=RETRIES;attempt++){
-      try{
-        progTxt.textContent=`Trying ${model} (attempt ${attempt}/${RETRIES})...`;
-        const resp=await fetch(
-          `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${cfgGemini.value.trim()}`,
-          {method:'POST',headers:{'Content-Type':'application/json'},
-           body:JSON.stringify({
-             contents:[{parts:[{text:prompt},{inline_data:{mime_type:imageMime,data:imageB64}}]}],
-             generationConfig:{temperature:0.1,maxOutputTokens:8192}
-           })}
-        );
-        if(!resp.ok){
-          const e=await resp.json();
-          const msg=e.error?.message||`HTTP ${resp.status}`;
-          // retryable: 429, 503, overloaded
-          const retryable=resp.status===429||resp.status===503||msg.toLowerCase().includes('overload')||msg.toLowerCase().includes('demand')||msg.toLowerCase().includes('quota');
-          if(retryable&&attempt<RETRIES){
-            const wait=attempt*3000;
-            progTxt.textContent=`${model} busy, retrying in ${wait/1000}s...`;
-            await new Promise(r=>setTimeout(r,wait));
-            continue;
-          }
-          // quota exhausted on this model — try next model
-          if(retryable){lastErr=new Error(`${model}: ${msg}`);break;}
-          throw new Error(msg);
-        }
-        const data=await resp.json();
-        const candidate=data.candidates?.[0];
-        const raw=candidate?.content?.parts?.[0]?.text||'';
-        if(!raw) throw new Error('Empty response from model');
-
-        // check if response was cut short
-        const finishReason=candidate?.finishReason||'';
-        if(finishReason==='MAX_TOKENS'){
-          // response truncated — try to salvage by closing the JSON array
-          console.warn('[Gemini] response truncated (MAX_TOKENS), attempting to repair...');
-          const repaired=repairTruncatedJSON(raw);
-          if(repaired) return {raw:repaired, model, truncated:true};
-          throw new Error('Response was cut short and could not be repaired. Try a screenshot with fewer transactions.');
-        }
-        return {raw, model};
-      }catch(err){
-        if(attempt<RETRIES&&(err.message.includes('demand')||err.message.includes('overload')||err.message.includes('quota'))){
-          const wait=attempt*3000;
-          progTxt.textContent=`${model} busy, retrying in ${wait/1000}s...`;
-          await new Promise(r=>setTimeout(r,wait));
-          lastErr=err;
-        } else {
-          lastErr=err;
-          break; // try next model
-        }
-      }
-    }
-  }
-  // ── ALL GEMINI MODELS FAILED — try Ollama if configured ──
-  const ollamaEl = document.getElementById('cfgOllama');
-  if(ollamaEl?.value.trim()){
-    try{
-      return await callOllama(imageB64, prompt);
-    }catch(ollamaErr){
-      throw new Error('All Gemini models failed. Ollama also failed: '+ollamaErr.message);
-    }
-  }
-  throw lastErr||new Error('All Gemini models failed. Configure Ollama URL as a local fallback.');
-}
-
-// ── SCAN RESULT CACHE ─────────────────────────────────────────
-const SCAN_CACHE_KEY='expense_last_scan';
-function saveScanCache(data){try{localStorage.setItem(SCAN_CACHE_KEY,JSON.stringify({ts:Date.now(),data}));}catch(e){}}
-function loadScanCache(){try{const c=JSON.parse(localStorage.getItem(SCAN_CACHE_KEY)||'null');if(c&&Date.now()-c.ts<3600000)return c.data;}catch(e){}return null;}
-function clearScanCache(){try{localStorage.removeItem(SCAN_CACHE_KEY);}catch(e){}}
-
-// ── RAW SCAN BACKUP TO SHEETS ────────────────────────────────
-// ── SHEET COLOR CODING ───────────────────────────────────────
-const SHEET_COLORS={
-  pushed:     {red:0.851,green:0.918,blue:0.827},  // #d9ead3 green
-  pending:    {red:0.988,green:0.898,blue:0.804},  // #fce5cd orange
-  'skipped-dup':{red:0.957,green:0.800,blue:0.800} // #f4cccc red
+const sb = createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { flowType: 'implicit' } });
+const $ = id => document.getElementById(id);
+// Builds DOM nodes; strings become text nodes, so scanned/pasted text can never inject HTML.
+const h = (tag, props = {}, ...kids) => {
+  const el = Object.assign(document.createElement(tag), props);
+  el.append(...kids.flat().filter(k => k != null && k !== false));
+  return el;
 };
-
-// Cache numeric sheet IDs to avoid repeated metadata API calls
-const _sheetIdCache={};
-async function getNumericSheetId(sheetId, sheetName){
-  const cacheKey=sheetId+'::'+sheetName.toLowerCase();
-  if(_sheetIdCache[cacheKey]!==undefined) return _sheetIdCache[cacheKey];
-  try{
-    const meta=await fetch(
-      `https://sheets.googleapis.com/v4/spreadsheets/${sheetId}?fields=sheets.properties`,
-      {headers:{Authorization:`Bearer ${accessToken}`}}
-    );
-    const metaData=await meta.json();
-    const sheet=(metaData.sheets||[]).find(s=>s.properties.title.toLowerCase()===sheetName.toLowerCase());
-    const id=sheet ? sheet.properties.sheetId : null;
-    _sheetIdCache[cacheKey]=id;
-    return id;
-  }catch(e){ console.warn('Could not get numeric sheetId:',e.message); return null; }
+const select = (opts, value, onchange) => {
+  const s = h('select', { onchange: onchange && (e => onchange(e.target.value)) },
+    opts.map(o => { const [v, t] = Array.isArray(o) ? o : [o, o]; return h('option', { value: v }, t); }));
+  s.value = value;
+  return s;
+};
+const field = (label, el) => h('label', {}, label, el);
+const money = new Intl.NumberFormat(undefined, { style: 'currency', currency: CURRENCY });
+const fmt = c => money.format(c / 100);
+const toCents = v => Math.round(parseFloat(v) * 100);
+const today = () => new Date().toLocaleDateString('en-CA');  // local YYYY-MM-DD (toISOString would be UTC)
+const nextMonth = m => { const [y, mo] = m.split('-').map(Number); return mo === 12 ? `${y + 1}-01-01` : `${y}-${String(mo + 1).padStart(2, '0')}-01`; };
+const sum = (rows, kind) => rows.filter(r => r.kind === kind).reduce((s, r) => s + r.amount_cents, 0);
+const must = ({ data, error }) => { if (error) throw error; return data; };
+const safe = fn => async (...args) => { try { await fn(...args); } catch (err) { alert(err.message); } };
+async function fetchAll(build) {
+  const out = [];
+  for (let i = 0; ; i += PAGE) {
+    const page = must(await build().range(i, i + PAGE - 1));
+    out.push(...page);
+    if (page.length < PAGE) return out;
+  }
 }
 
-async function colorSheetRows(sheetId, sheetName, rowIndices, status){
-  if(!rowIndices.length) return;
-  const color = SHEET_COLORS[status];
-  if(!color) return;
-  const numericSheetId = await getNumericSheetId(sheetId, sheetName);
-  if(numericSheetId===null) return;
+let me, people = [];
+const name = id => people.find(p => p.id === id)?.name ?? '?';
 
-  const requests = rowIndices.map(rowIdx=>({
-    repeatCell:{
-      range:{
-        sheetId: numericSheetId,
-        startRowIndex: rowIdx,
-        endRowIndex: rowIdx+1,
-        startColumnIndex: 0,
-        endColumnIndex: 26
-      },
-      cell:{ userEnteredFormat:{ backgroundColor: color } },
-      fields:'userEnteredFormat.backgroundColor'
-    }
+// ── auth ────────────────────────────────────────────────────
+function loginView() {
+  const email = h('input', { type: 'email', required: true, autocomplete: 'email', placeholder: 'you@example.com' });
+  const msg = h('p', { className: 'mut' });
+  $('main').replaceChildren(h('form', {
+    onsubmit: async e => {
+      e.preventDefault();
+      const { error } = await sb.auth.signInWithOtp({ email: email.value,
+        options: { shouldCreateUser: false, emailRedirectTo: location.origin + location.pathname } });
+      msg.textContent = error ? error.message : 'Check your email for the sign-in link.';
+    } }, field('Email', email), h('button', { className: 'pri' }, 'Send sign-in link')), msg);
+}
+
+async function start(user) {
+  me = user;
+  must(await sb.from('people').upsert({ id: me.id, name: me.email.split('@')[0] }, { onConflict: 'id', ignoreDuplicates: true }));
+  people = must(await sb.from('people').select('id,name').order('name'));
+  $('nav').hidden = $('month').hidden = $('out').hidden = false;
+  $('who').textContent = name(me.id);
+  route();
+}
+
+// ── routing ─────────────────────────────────────────────────
+const VIEWS = { mine: () => entriesView(false), shared: () => entriesView(true), report: reportView, scan: scanView };
+function route() {
+  if (!me) return;
+  const v = location.hash.slice(1) in VIEWS ? location.hash.slice(1) : 'mine';
+  document.querySelectorAll('nav a').forEach(a => a.classList.toggle('on', a.hash === '#' + v));
+  VIEWS[v]().catch(err => $('main').replaceChildren(h('p', { className: 'dup' }, 'Error: ' + err.message)));
+}
+
+// ── mine / shared: add, edit, delete ────────────────────────
+function entryForm(shared, entry, done) {
+  const date = h('input', { type: 'date', required: true, value: entry?.spent_on ?? today() });
+  const kind = select(['expense', 'income'], entry?.kind ?? 'expense');
+  const amount = h('input', { type: 'number', step: '0.01', min: '0.01', required: true, inputMode: 'decimal',
+    value: entry ? (entry.amount_cents / 100).toFixed(2) : '' });
+  const cat = select(shared ? [...CATS, SETTLE] : CATS, entry?.category ?? CATS[0]);
+  const desc = h('input', { value: entry?.description ?? '', placeholder: 'What for' });
+  const paidBy = select(people.map(p => [p.id, p.name]), entry?.paid_by ?? me.id);
+  const pct = h('input', { type: 'number', min: 0, max: 100, step: 1, required: true, value: entry?.payer_pct ?? 50,
+    title: 'How much of this the person who paid (or received) it carries' });
+  return h('form', {
+    onsubmit: safe(async e => {
+      e.preventDefault();
+      const row = { spent_on: date.value, kind: kind.value, amount_cents: toCents(amount.value), category: cat.value,
+        description: desc.value.trim(), shared, paid_by: shared ? paidBy.value : me.id, payer_pct: shared ? +pct.value : 50 };
+      must(entry ? await sb.from('entries').update(row).eq('id', entry.id) : await sb.from('entries').insert(row));
+      done();
+    }) },
+    field('Date', date), field('Type', kind), field('Amount', amount), field('Category', cat), field('Description', desc),
+    shared && field('Paid by', paidBy), shared && field("Payer's share %", pct),
+    h('button', { className: 'pri' }, entry ? 'Save' : 'Add'),
+    entry && h('button', { type: 'button', onclick: done }, 'Cancel'));
+}
+
+async function entriesView(shared) {
+  const m = $('month').value;
+  let q = sb.from('entries').select('*').gte('spent_on', m + '-01').lt('spent_on', nextMonth(m))
+    .order('spent_on', { ascending: false }).order('id', { ascending: false });
+  q = shared ? q.eq('shared', true) : q.eq('shared', false).eq('owner', me.id);
+  const rows = must(await q);
+  const reload = () => entriesView(shared);
+  const formBox = h('div', {}, entryForm(shared, null, reload));
+  const del = r => safe(async () => {
+    if (!confirm(`Delete "${r.description || r.category}" (${fmt(r.amount_cents)})?`)) return;
+    must(await sb.from('entries').delete().eq('id', r.id));
+    reload();
+  });
+  $('main').replaceChildren(
+    h('h2', {}, shared ? 'Shared' : 'Mine'), formBox,
+    h('p', { className: 'mut' }, `Spent ${fmt(sum(rows, 'expense'))} · Income ${fmt(sum(rows, 'income'))}`),
+    h('div', { className: 'wrap' }, h('table', {},
+      h('thead', {}, h('tr', {}, ['Date', 'Description', 'Category', 'Amount', ...(shared ? ['Paid by', 'Payer %'] : []), '']
+        .map(t => h('th', { className: t === 'Amount' || t === 'Payer %' ? 'n' : '' }, t)))),
+      h('tbody', {}, rows.map(r => h('tr', {},
+        h('td', {}, r.spent_on), h('td', {}, r.description), h('td', {}, r.category),
+        h('td', { className: 'n ' + r.kind }, (r.kind === 'income' ? '+' : '') + fmt(r.amount_cents)),
+        shared && h('td', {}, name(r.paid_by)), shared && h('td', { className: 'n' }, r.payer_pct + '%'),
+        h('td', {},
+          h('button', { onclick: () => { formBox.replaceChildren(entryForm(shared, r, reload)); formBox.scrollIntoView(); } }, 'Edit'), ' ',
+          h('button', { onclick: del(r) }, 'Delete'))))))));
+}
+
+// ── month-end report ────────────────────────────────────────
+async function reportView() {
+  const m = $('month').value, end = nextMonth(m);
+  if (people.length !== 2) {
+    return $('main').replaceChildren(h('p', {}, 'The report needs both people. Your partner shows up after signing in once.'));
+  }
+  const [a, b] = people.map(p => p.id), [A, B] = people.map(p => p.name);
+  const month = must(await sb.from('entries').select('*').gte('spent_on', m + '-01').lt('spent_on', end).order('spent_on').order('id'));
+  const shared = month.filter(r => r.shared), mine = month.filter(r => !r.shared);
+  const s = settle(shared, a, b);
+  // ponytail: running balance fetches every shared row to end of month; move to a SQL view if it gets slow
+  const bal = settle(await fetchAll(() => sb.from('entries').select('id,kind,amount_cents,paid_by,payer_pct')
+    .eq('shared', true).lt('spent_on', end).order('id')), a, b).bOwesA;
+  const owes = c => c === 0 ? 'All square' : c > 0 ? `${B} owes ${A} ${fmt(c)}` : `${A} owes ${B} ${fmt(-c)}`;
+
+  const settleUp = safe(async () => {
+    const [from, to] = bal > 0 ? [b, a] : [a, b];
+    if (!confirm(`Record that ${name(from)} paid ${name(to)} ${fmt(Math.abs(bal))} today?`)) return;
+    must(await sb.from('entries').insert({ shared: true, kind: 'expense', category: SETTLE, description: 'Settle up',
+      amount_cents: Math.abs(bal), paid_by: from, payer_pct: 0, spent_on: today() }));
+    reportView();
+  });
+
+  const catTable = (title, rows) => {
+    const cats = {};
+    rows.filter(r => r.kind === 'expense' && r.category !== SETTLE).forEach(r => cats[r.category] = (cats[r.category] || 0) + r.amount_cents);
+    const spent = Object.values(cats).reduce((x, y) => x + y, 0);
+    return [h('h3', {}, title), h('table', {}, h('tbody', {},
+      Object.entries(cats).sort((x, y) => y[1] - x[1]).map(([c, v]) => h('tr', {}, h('td', {}, c), h('td', { className: 'n' }, fmt(v)))),
+      h('tr', {}, h('th', {}, 'Total spent'), h('th', { className: 'n' }, fmt(spent))),
+      h('tr', {}, h('td', {}, 'Income'), h('td', { className: 'n income' }, fmt(sum(rows, 'income'))))))];
+  };
+
+  const money2 = c => h('td', { className: 'n' }, fmt(c));
+  $('main').replaceChildren(
+    h('h2', {}, `Report ${m}`),
+    h('p', { className: 'big' }, `This month: ${owes(s.bOwesA)}`),
+    h('div', { className: 'row' },
+      h('span', {}, `Running balance to end of ${m}: ${owes(bal)}`),
+      bal !== 0 && h('button', { className: 'pri', onclick: settleUp }, 'Settle up'),
+      h('button', { onclick: safe(downloadCsv) }, 'Download all (CSV)')),
+    h('h3', {}, 'Shared items'),
+    h('div', { className: 'wrap' }, h('table', {},
+      h('thead', {}, h('tr', {}, ['Date', 'Description', 'Category', 'Amount', 'Paid by', `${A} pays`, `${B} pays`]
+        .map((t, i) => h('th', { className: i >= 3 && i !== 4 ? 'n' : '' }, t)))),
+      h('tbody', {}, s.rows.map(r => h('tr', {},
+        h('td', {}, r.spent_on), h('td', {}, r.description), h('td', {}, r.category),
+        h('td', { className: 'n ' + r.kind }, (r.kind === 'income' ? '+' : '') + fmt(r.amount_cents)),
+        h('td', {}, name(r.paid_by)), money2(r.aShare), money2(r.bShare)))),
+      h('tfoot', {},
+        h('tr', {}, h('th', { colSpan: 5 }, 'Paid'), money2(s.aPaid), money2(s.bPaid)),
+        h('tr', {}, h('th', { colSpan: 5 }, 'Share'), money2(s.aShare), money2(s.bShare))))),
+    ...catTable('Shared by category', shared),
+    h('p', { className: 'mut' }, `My share of shared spending: ${fmt((t => me.id === a ? t.aShare : t.bShare)(settle(shared.filter(r => r.category !== SETTLE), a, b)))}`),
+    ...catTable('My personal by category (only you see this)', mine));
+}
+
+async function downloadCsv() {
+  const rows = await fetchAll(() => sb.from('entries').select('*').order('spent_on').order('id'));
+  // quote fields; prefix formula-like text so spreadsheets don't execute it
+  const cell = v => { let s = String(v ?? ''); if (/^[=+\-@]/.test(s)) s = "'" + s; return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
+  const lines = [['date', 'scope', 'owner', 'type', 'amount', 'category', 'description', 'paid_by', 'payer_pct'],
+    ...rows.map(r => [r.spent_on, r.shared ? 'shared' : 'personal', name(r.owner), r.kind, (r.amount_cents / 100).toFixed(2),
+      r.category, r.description, r.shared ? name(r.paid_by) : '', r.shared ? r.payer_pct : ''])];
+  const url = URL.createObjectURL(new Blob([lines.map(l => l.map(cell).join(',')).join('\n')], { type: 'text/csv' }));
+  h('a', { href: url, download: `spending-${today()}.csv` }).click();
+  URL.revokeObjectURL(url);
+}
+
+// ── scan screenshot / paste JSON ────────────────────────────
+const prompt = () => `Extract every transaction visible in this banking or payment screenshot as a JSON array like
+[{"description":"Merchant","amount":12.5,"type":"expense","category":"Food & Drink","date":"YYYY-MM-DD"}].
+amount: positive number, no currency symbol. type: "expense" or "income".
+category: exactly one of ${CATS.join(', ')}. date: from the screenshot, else ${today()}.`;
+
+async function gemini(file, key) {
+  const b64 = await new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result.split(',')[1]); r.onerror = no; r.readAsDataURL(file); });
+  let last;
+  for (const model of GEMINI_MODELS) {
+    const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
+      body: JSON.stringify({ contents: [{ parts: [{ text: prompt() }, { inline_data: { mime_type: file.type, data: b64 } }] }],
+        generationConfig: { temperature: 0.1, responseMimeType: 'application/json' } }) });
+    const j = await res.json();
+    if (res.ok) return j.candidates?.[0]?.content?.parts?.[0]?.text ?? '[]';
+    last = new Error(`${model}: ${j.error?.message || 'HTTP ' + res.status}`);
+    if (res.status !== 429 && res.status !== 503) throw last;
+  }
+  throw last;
+}
+
+function parseTx(text) {
+  const arr = JSON.parse(text.slice(text.indexOf('['), text.lastIndexOf(']') + 1));
+  if (!Array.isArray(arr) || !arr.length) throw new Error('Expected a JSON array with at least one transaction');
+  return arr.map(t => ({
+    spent_on: /^\d{4}-\d{2}-\d{2}$/.test(t.date) ? t.date : today(),
+    description: String(t.description ?? t.item ?? t.name ?? ''),
+    amount_cents: Math.round(Math.abs(parseFloat(String(t.amount).replace(/[^0-9.-]/g, '')) || 0) * 100),
+    kind: t.type === 'income' ? 'income' : 'expense',
+    category: CATS.includes(t.category) ? t.category : 'Shopping',
   }));
-
-  try{
-    await fetch(
-      `https://sheets.googleapis.com/v4/spreadsheets/${sheetId}:batchUpdate`,
-      {method:'POST',
-       headers:{Authorization:`Bearer ${accessToken}`,'Content-Type':'application/json'},
-       body:JSON.stringify({requests})}
-    );
-  }catch(e){ console.warn('Color update failed:', e.message); }
 }
 
-async function saveToRawScan(transactions, modelUsed){
-  if(!accessToken||!cfgSheet.value.trim()) return;
-  const sheetId=cfgSheet.value.trim();
-  try{
-    // Ensure RawScan sheet exists — try appending; Sheets API creates it if missing
-    const now=new Date();
-    const scanId='SCAN_'+now.toISOString().replace(/[:.]/g,'-');
-    const rows=transactions.map(tx=>[
-      now.toISOString(),                              // Scan Timestamp
-      scanId,                                         // Scan ID
-      modelUsed||'',                                  // Model used
-      tx.date||now.toISOString().split('T')[0],       // Transaction Date
-      tx.datetime||tx.date||now.toISOString(),        // Full DateTime (with time if available)
-      tx.description||'',                             // Item
-      tx.amount||0,                                   // Amount
-      tx.type||'expense',                             // Type
-      tx.category||'',                                // Category
-      'pending'                                       // Status
-    ]);
-    // Count existing rows first so we know exactly which rows are new after append
-    let firstNewRow = 1;
-    try{
-      const countResp=await fetch(`https://sheets.googleapis.com/v4/spreadsheets/${sheetId}/values/rawscan!A:A`,{headers:{Authorization:`Bearer ${accessToken}`}});
-      const countData=await countResp.json();
-      firstNewRow=(countData.values||[]).length+1;
-    }catch(e){}
+async function review(rows, out) {
+  // flag rows matching something already saved (same date, amount, type) among entries I can see
+  const dates = rows.map(r => r.spent_on).sort();
+  const existing = must(await sb.from('entries').select('spent_on,amount_cents,kind').gte('spent_on', dates[0]).lte('spent_on', dates.at(-1)));
+  const seen = new Set(existing.map(e => `${e.spent_on}|${e.amount_cents}|${e.kind}`));
+  rows.forEach(r => { r.dup = seen.has(`${r.spent_on}|${r.amount_cents}|${r.kind}`); r.include = !r.dup && r.amount_cents > 0; });
 
-    const resp=await fetch(
-      `https://sheets.googleapis.com/v4/spreadsheets/${sheetId}/values/rawscan!A:J:append?valueInputOption=USER_ENTERED&insertDataOption=INSERT_ROWS`,
-      {method:'POST',
-       headers:{Authorization:`Bearer ${accessToken}`,'Content-Type':'application/json'},
-       body:JSON.stringify({majorDimension:'ROWS',values:rows})}
-    );
-    const data=await resp.json();
-    if(data.error){
-      if(data.error.message&&data.error.message.includes('Unable to parse range')){
-        await createRawScanSheet(sheetId);
-        firstNewRow=1;
-        await fetch(
-          `https://sheets.googleapis.com/v4/spreadsheets/${sheetId}/values/rawscan!A:J:append?valueInputOption=USER_ENTERED&insertDataOption=INSERT_ROWS`,
-          {method:'POST',
-           headers:{Authorization:`Bearer ${accessToken}`,'Content-Type':'application/json'},
-           body:JSON.stringify({majorDimension:'ROWS',values:rows})}
-        );
-      }
-    }
-    // Color new rows orange (pending) — use pre-counted position, not API response
-    const rowIdxs=Array.from({length:rows.length},(_,i)=>firstNewRow-1+i);
-    colorSheetRows(sheetId,'rawscan',rowIdxs,'pending').catch(()=>{});
-    return scanId;
-  }catch(e){
-    console.warn('RawScan backup failed (non-critical):',e.message);
-  }
-}
+  const scope = select([['personal', 'Mine'], ['shared', 'Shared']], 'personal');
+  const paidBy = select(people.map(p => [p.id, p.name]), me.id);
+  const pct = h('input', { type: 'number', min: 0, max: 100, step: 1, value: 50 });
+  const sharedFields = h('span', { className: 'row', hidden: true }, field('Paid by', paidBy), field("Payer's share %", pct));
+  scope.onchange = () => sharedFields.hidden = scope.value !== 'shared';
 
-async function createRawScanSheet(sheetId){
-  // Add a new sheet tab named RawScan
-  await fetch(
-    `https://sheets.googleapis.com/v4/spreadsheets/${sheetId}:batchUpdate`,
-    {method:'POST',
-     headers:{Authorization:`Bearer ${accessToken}`,'Content-Type':'application/json'},
-     body:JSON.stringify({requests:[{addSheet:{properties:{title:'rawscan'}}}]})}
-  );
-  // Write header row
-  await fetch(
-    `https://sheets.googleapis.com/v4/spreadsheets/${sheetId}/values/rawscan!A1:I1?valueInputOption=USER_ENTERED`,
-    {method:'PUT',
-     headers:{Authorization:`Bearer ${accessToken}`,'Content-Type':'application/json'},
-     body:JSON.stringify({majorDimension:'ROWS',values:[
-       ['Scan Timestamp','Scan ID','Model','Date','DateTime','Item','Amount','Type','Category','Status']
-     ]})}
-  );
-}
-
-// Update RawScan status column for pushed rows
-async function updateRawScanStatus(scanId, status, itemFilter=null){
-  if(!accessToken||!scanId||!cfgSheet.value.trim()) return;
-  const sheetId=cfgSheet.value.trim();
-  try{
-    // Find rows with this scanId in column B and update column I (Status)
-    const resp=await fetch(
-      `https://sheets.googleapis.com/v4/spreadsheets/${sheetId}/values/rawscan!A:J`,
-      {headers:{Authorization:`Bearer ${accessToken}`}}
-    );
-    const data=await resp.json();
-    if(data.error) return;
-    const rows=data.values||[];
-    const updates=[];
-    rows.forEach((row,i)=>{
-      if(row[1]===scanId){
-        updates.push({range:`rawscan!J${i+1}`,values:[[status]]});
-      }
-    });
-    if(!updates.length) return;
-    // Update status text values
-    await fetch(
-      `https://sheets.googleapis.com/v4/spreadsheets/${sheetId}/values:batchUpdate`,
-      {method:'POST',
-       headers:{Authorization:`Bearer ${accessToken}`,'Content-Type':'application/json'},
-       body:JSON.stringify({valueInputOption:'USER_ENTERED',data:updates})}
-    );
-    // Recolor rows to match new status
-    const rowIdxs = updates.map(u=>{
-      const m = u.range.match(/J(\d+)/);
-      return m ? parseInt(m[1])-1 : -1;
-    }).filter(i=>i>=0);
-    if(rowIdxs.length) colorSheetRows(sheetId,'rawscan',rowIdxs,status).catch(()=>{});
-  }catch(e){console.warn('RawScan status update failed:',e.message);}
-}
-
-async function doScan(){
-  if(!imgB64||!cfgGemini.value)return;
-  btnScan.disabled=true;progress.classList.add('on');errmsg.classList.remove('on');existingRows=[];
-  try{
-    const today=new Date().toISOString().split('T')[0];
-    const prompt=`You are a JSON-only API. Your entire response must be a valid JSON array and nothing else.
-Do NOT write any explanation, greeting, or text outside the JSON.
-Do NOT use markdown code fences.
-Your response must start with [ and end with ] — nothing before, nothing after.
-
-Analyze this financial screenshot and extract ALL visible transactions.
-
-Format each item exactly like this:
-[{"description":"Merchant name","amount":12.50,"type":"expense","category":"Food & Drink","date":"${today}","datetime":"${today}T00:00:00"}]
-
-Categories you MUST use (pick exact match): ${CATS.join(', ')}
-Rules:
-- amount: positive number, no currency symbols
-- type: exactly "expense" or "income"
-- date: use YYYY-MM-DD format, infer from screenshot if visible, else use ${today}
-- datetime: use YYYY-MM-DDTHH:MM:SS format — extract the FULL timestamp including hours and minutes if visible in the screenshot (e.g. "2026-04-13T18:33:00"). If no time visible, use ${today}T00:00:00
-- For salary or money received: type "income", category "Income"
-- Include every transaction visible in the screenshot`;
-
-    const result = scanMode==='ollama'
-      ? await callOllama(imgB64,prompt)
-      : await callGeminiWithFallback(prompt,imgB64,imgMime);
-    const raw=result.raw, model=result.model;
-    if(result.truncated){
-      toast(`⚠ ${model} response was truncated — some transactions may be missing. Try splitting the screenshot.`,'warn');
-    } else {
-      toast(`Scanned with ${model}`,'ok');
-    }
-
-    // robust JSON parse
-    scanned=extractJSON(raw);
-    scanned.forEach(t=>{
-      t.dupStatus='new';t.forceInclude=false;
-      // sanitise amount — strip non-numeric chars, then force positive
-      if(typeof t.amount==='string') t.amount=parseFloat(t.amount.replace(/[^0-9.]/g,''))||0;
-      t.amount=Math.abs(t.amount);
-    });
-
-    // cache results so a Sheets push failure doesn't waste the scan
-    saveScanCache(scanned);
-
-    // immediately backup raw scan to Sheets RawScan tab (non-blocking)
-    let currentScanId=null;
-    if(accessToken){
-      progTxt.textContent='Backing up scan to RawScan sheet...';
-      currentScanId=await saveToRawScan(scanned,model);
-      if(currentScanId){
-        window._lastScanId=currentScanId;
-        toast('Scan backed up to RawScan tab','ok');
-      }
-    }
-
-    if(accessToken&&dateFrom.value&&dateTo.value){
-      progTxt.textContent='Fetching existing Sheets entries...';
-      await fetchExistingAndCheck();
-    } else {
-      render();
-    }
-  }catch(err){
-    // Show full error with option to restore cache
-    const cached=loadScanCache();
-    let msg='Error: '+err.message;
-    if(cached) msg+='<br/><br/>💾 <a href="#" id="restoreFromErr" style="color:var(--yellow);text-decoration:underline">Restore last cached scan instead</a>';
-    errmsg.innerHTML=msg;
-    errmsg.classList.add('on');
-    if(cached){
-      const lnk=document.getElementById('restoreFromErr');
-      if(lnk) lnk.addEventListener('click',e=>{
-        e.preventDefault();
-        scanned=cached;
-        scanned.forEach(t=>{if(!t.dupStatus)t.dupStatus='new';});
-        errmsg.classList.remove('on');
-        render();
-        toast('Restored cached scan','ok');
-      });
-    }
-  }finally{
-    progress.classList.remove('on');btnScan.disabled=false;updateScanBtn();
-  }
-}
-async function fetchExistingAndCheck(){
-  const sheetId=cfgSheet.value.trim();
-  try{
-    // Fetch Expenses cols A-F to get timestamp (col A) + date (col B) + item + amount + category
-    const resp=await fetch(`https://sheets.googleapis.com/v4/spreadsheets/${sheetId}/values/Expenses!A:F`,{headers:{Authorization:`Bearer ${accessToken}`}});
-    const data=await resp.json();
-    if(data.error) throw new Error(data.error.message);
-    const rows=(data.values||[]).slice(1);
-    const from=new Date(dateFrom.value),to=new Date(dateTo.value);
-    to.setHours(23,59,59);
-
-    existingRows=rows.map(r=>({
-      date:     parseSheetDate(r[1]),                        // col B: purchase date
-      txDT:     r[5] ? new Date(r[5]) : null,               // col F: full transaction datetime
-      item:     (r[2]||'').trim().toLowerCase(),
-      amount:   parseFloat(r[3])||0,
-      category: (r[4]||'').trim()
-    })).filter(r=>r.date && r.date>=from && r.date<=to);
-
-    let exactCount=0,fuzzyCount=0;
-
-    scanned.forEach(tx=>{
-      const txAmt   = Number(tx.amount);
-      const txItem  = tx.description.toLowerCase();
-      // Parse scanned datetime — use datetime field if available, fallback to date
-      const txDT    = tx.datetime ? new Date(tx.datetime) : (tx.date ? new Date(tx.date) : new Date());
-      const txHasTime = !!(tx.datetime && !tx.datetime.endsWith('T00:00:00'));
-
-      // ── EXACT DUPLICATE ──────────────────────────────────────
-      // CASE A — both have col F datetime: match within 60 min
-      // CASE B — sheet row has no col F (old entry): same date only, no time check
-      //          BUT require stronger name match to avoid false positives on
-      //          common items like Bus/MTR that repeat daily
-      const exact = existingRows.find(r=>{
-        if(Math.abs(r.amount - txAmt) >= 0.01) return false;
-        const nameSim = similarity(r.item, txItem);
-        // includes() catches truncated merchant names e.g. "GOHYANGHWETJIB" vs "GOHYANGHWETJIB BUSAN KOR"
-        const nameMatch = nameSim>0.72 || r.item.includes(txItem) || txItem.includes(r.item);
-        if(!nameMatch) return false;
-        const sameDate = r.date.toDateString() === txDT.toDateString();
-        if(!sameDate) return false;
-
-        if(txHasTime && r.txDT && !isNaN(r.txDT.getTime())){
-          // CASE A: both have datetime — must be within 60 min
-          return Math.abs(r.txDT - txDT) / 60000 <= 60;
-        }
-        // CASE B: old entry without col F datetime
-        // If scanned entry HAS a time but sheet row has none, we can't confirm it's
-        // the same transaction — downgrade to fuzzy warning instead of exact block.
-        if(txHasTime) return false;
-        // Neither side has time → same date + name + amount is good enough for exact
-        return true;
-      });
-
-      if(exact){
-        tx.dupStatus='exact';
-        const timeStr = exact.txDT && !isNaN(exact.txDT.getTime())
-          ? fmtDateTime(exact.txDT) : fmtDate(exact.date);
-        tx.dupMatch=exact.item+' · $'+exact.amount.toFixed(2)+' · '+timeStr;
-        exactCount++;
-        return;
-      }
-
-      // ── FUZZY WARNING ────────────────────────────────────────
-      // Both have col F datetime, same date, 1–8h apart → possible re-entry
-      const fuzzy = existingRows.find(r=>{
-        if(Math.abs(r.amount - txAmt) >= 0.01) return false;
-        const nameMatch = similarity(r.item,txItem)>0.65 || r.item.includes(txItem) || txItem.includes(r.item);
-        if(!nameMatch) return false;
-        const sameDate = r.date.toDateString() === txDT.toDateString();
-        if(!sameDate) return false;
-        // CASE A: both have datetime → warn if 1–8h apart (possible re-entry)
-        if(txHasTime && r.txDT && !isNaN(r.txDT.getTime())){
-          const diffMin = Math.abs(r.txDT - txDT) / 60000;
-          return diffMin > 60 && diffMin < 480;
-        }
-        // CASE B: scanned has time, sheet row has no col F (old entry)
-        // Can't confirm time-wise → show as fuzzy warning so user can decide
-        if(txHasTime && !r.txDT) return true;
-        return false;
-      });
-
-      if(fuzzy){
-        tx.dupStatus='fuzzy';
-        tx.dupMatch=fuzzy.item+' · $'+fuzzy.amount.toFixed(2)+' · '+fmtDate(fuzzy.date);
-        fuzzyCount++;
-      }
-    });
-
-    if(exactCount||fuzzyCount){
-      dupBannerText.textContent=`${exactCount} exact match${exactCount!==1?'es':''} and ${fuzzyCount} possible re-entr${fuzzyCount!==1?'ies':'y'} found. Duplicates excluded from push unless overridden.`;
-      dupBanner.classList.add('on');
-    } else {
-      dupBanner.classList.remove('on');
-    }
-    render();
-  }catch(err){
-    toast('Could not fetch existing data: '+err.message,'warn');
-    render();
-  }
-}
-function parseSheetDate(val){if(!val)return new Date(0);const n=parseFloat(val);if(!isNaN(n)&&n>40000)return new Date(Math.round((n-25569)*86400*1000));return new Date(val);}
-function fmtDate(d){return d.toLocaleDateString('en-US',{month:'short',day:'numeric'});}
-function fmtDateTime(d){
-  const date=d.toLocaleDateString('en-US',{month:'short',day:'numeric'});
-  const time=d.toLocaleTimeString('en-US',{hour:'2-digit',minute:'2-digit',hour12:false});
-  return date+' '+time;
-}
-function similarity(a,b){if(!a||!b)return 0;if(a===b)return 1;const bigrams=s=>{const bg=new Set();for(let i=0;i<s.length-1;i++)bg.add(s.slice(i,i+2));return bg;};const ba=bigrams(a),bb=bigrams(b);let intersect=0;ba.forEach(bg=>{if(bb.has(bg))intersect++;});return(2*intersect)/(ba.size+bb.size);}
-function render(){emptyState.style.display='none';results.style.display='block';txList.innerHTML='';scanned.forEach((tx,i)=>{const isDupExact=tx.dupStatus==='exact'&&!tx.forceInclude,isDupFuzzy=tx.dupStatus==='fuzzy'&&!tx.forceInclude;const card=document.createElement('div');card.className='tx-card'+(isDupExact?' dup-exact':isDupFuzzy?' dup-fuzzy':'');const overrideBtn=tx.dupStatus!=='new'?`<button class="tx-toggle ${tx.forceInclude?'forced':''}" data-i="${i}">${tx.forceInclude?'✓ include':'include anyway'}</button>`:'';const dupTag=tx.dupStatus==='exact'&&!tx.forceInclude?`<span class="dup-tag exact">exact dup</span>`:tx.dupStatus==='fuzzy'&&!tx.forceInclude?`<span class="dup-tag fuzzy">similar</span>`:'';card.innerHTML=`<div class="tx-icon">${CAT_ICON[tx.category]||'💳'}</div><div class="tx-body"><div class="tx-name" title="${tx.description}">${tx.description}</div><div class="tx-meta"><select class="tx-cat-sel" data-i="${i}">${CATS.map(c=>`<option value="${c}" ${c===tx.category?'selected':''}>${c}</option>`).join('')}</select><input type="date" class="tx-date-inp" data-i="${i}" value="${tx.date||''}" />${dupTag}${overrideBtn}</div>${tx.dupMatch?`<div style="font-size:0.6rem;color:var(--muted);margin-top:0.3rem">↳ matches: ${tx.dupMatch}</div>`:''}</div><div class="tx-right"><span class="tx-amt ${tx.type}">${tx.type==='income'?'+':'-'}$${Number(tx.amount).toFixed(2)}</span><button class="tx-del" data-i="${i}">✕</button></div>`;txList.appendChild(card);});txList.querySelectorAll('.tx-cat-sel').forEach(s=>s.addEventListener('change',e=>{scanned[+e.target.dataset.i].category=e.target.value;txList.children[+e.target.dataset.i].querySelector('.tx-icon').textContent=CAT_ICON[e.target.value]||'💳';renderSummary();}));txList.querySelectorAll('.tx-date-inp').forEach(s=>s.addEventListener('change',e=>{scanned[+e.target.dataset.i].date=e.target.value;}));txList.querySelectorAll('.tx-del').forEach(b=>b.addEventListener('click',e=>{scanned.splice(+e.target.dataset.i,1);render();}));txList.querySelectorAll('.tx-toggle').forEach(b=>b.addEventListener('click',e=>{const i=+e.target.dataset.i;scanned[i].forceInclude=!scanned[i].forceInclude;render();}));renderSummary();updatePushCount();}
-function toInclude(){return scanned.filter(t=>t.dupStatus==='new'||t.forceInclude);}
-function updatePushCount(){const n=toInclude().length,dup=scanned.length-n;pushCount.textContent=`${n} new transaction${n!==1?'s':''} to push${dup>0?' · '+dup+' excluded':''}`;}
-function renderSummary(){const inc=toInclude(),totals={};CATS.forEach(c=>totals[c]=0);inc.forEach(t=>{if(totals[t.category]!==undefined)totals[t.category]+=t.amount;});sumGrid.innerHTML='';CATS.forEach(c=>{if(!totals[c])return;const d=document.createElement('div');d.className='sum-row';d.innerHTML=`<span class="k">${c}</span><span class="v">$${totals[c].toFixed(2)}</span>`;sumGrid.appendChild(d);});if(!sumGrid.children.length)sumGrid.innerHTML='<div class="sum-row"><span class="k" style="color:var(--muted2)">No new transactions</span></div>';updatePushCount();}
-btnPush.addEventListener('click',pushToSheets);
-async function pushToSheets(){if(!accessToken){toast('Connect to Google Sheets first','err');return;}const sheetId=cfgSheet.value.trim(),rows=toInclude();if(!rows.length){toast('No new transactions to push','warn');return;}btnPush.disabled=true;btnPush.textContent='↑ Pushing...';try{const now=new Date(),tsSerial=(now-new Date(1899,11,30))/86400000;const values=rows.map(tx=>{const d=tx.date?new Date(tx.date):now;const dateSerial=(d-new Date(1899,11,30))/86400000;return[tsSerial,dateSerial,tx.description,tx.amount,tx.category,tx.datetime||tx.date||''];});let expFirstRow=1;try{const ec=await fetch(`https://sheets.googleapis.com/v4/spreadsheets/${sheetId}/values/Expenses!A:A`,{headers:{Authorization:`Bearer ${accessToken}`}});const ed=await ec.json();expFirstRow=(ed.values||[]).length+1;}catch(e){}const resp=await fetch(`https://sheets.googleapis.com/v4/spreadsheets/${sheetId}/values/Expenses!A:F:append?valueInputOption=USER_ENTERED&insertDataOption=INSERT_ROWS`,{method:'POST',headers:{Authorization:`Bearer ${accessToken}`,'Content-Type':'application/json'},body:JSON.stringify({majorDimension:'ROWS',values})});const pushData=await resp.json();if(pushData.error)throw new Error(pushData.error.message);// Color pushed Expenses rows green using pre-counted row position
-    const expRowIdxs=Array.from({length:values.length},(_,i)=>expFirstRow-1+i);
-    colorSheetRows(sheetId,'Expenses',expRowIdxs,'pushed').catch(()=>{});
-    toast(`✓ Pushed ${rows.length} transaction${rows.length!==1?'s':''} to Expenses sheet`,'ok');
-      clearScanCache();
-      if(window._lastScanId){
-        updateRawScanStatus(window._lastScanId,'pushed',rows.map(t=>t.description));
-        const dupItems=scanned.filter(t=>(t.dupStatus==='exact'||t.dupStatus==='fuzzy')&&!t.forceInclude).map(t=>t.description);
-        if(dupItems.length) updateRawScanStatus(window._lastScanId,'skipped-dup',dupItems);
-      }
-      rows.forEach(t=>t.pushedAt=new Date().toLocaleTimeString());render();}catch(err){toast('Push failed: '+err.message,'err');}finally{btnPush.disabled=false;btnPush.textContent='↑ Push to Sheets';if(accessToken)btnPush.disabled=false;}}
-btnCsv.addEventListener('click',()=>{const rows=toInclude();if(!rows.length){toast('No new transactions to export','warn');return;}const header='Timestamp,Purchase Date,Item,Amount,Category';const csv=header+'\n'+rows.map(t=>[new Date().toISOString(),t.date||`"${t.description}"`,t.amount,t.category].join(',')).join('\n');const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv'}));a.download=`expenses_${dateFrom.value}_${dateTo.value}.csv`;a.click();});
-function toast(msg,type=''){const el=$('toast');el.textContent=msg;el.className='toast on'+(type?' '+type:'');setTimeout(()=>el.className='toast',3500);}
-document.addEventListener('DOMContentLoaded',()=>{
-  // ── INPUT MODE TABS ───────────────────────────────────────
-  const tabUpload   = document.getElementById('tabUpload');
-  const tabPaste    = document.getElementById('tabPaste');
-  const uploadPanel = document.getElementById('uploadPanel');
-  const pastePanel  = document.getElementById('pastePanel');
-  const scanControls= document.getElementById('scanControls');
-
-  function setTab(mode){
-    if(mode==='upload'){
-      tabUpload.classList.add('active');   tabPaste.classList.remove('active');
-      uploadPanel.style.display='';       pastePanel.classList.remove('visible');
-      scanControls.style.display='';
-    } else {
-      tabPaste.classList.add('active');    tabUpload.classList.remove('active');
-      uploadPanel.style.display='none';   pastePanel.classList.add('visible');
-      scanControls.style.display='none';
-    }
-  }
-  tabUpload.addEventListener('click',()=>setTab('upload'));
-  tabPaste.addEventListener('click', ()=>setTab('paste'));
-
-  // ── PASTE LOAD ────────────────────────────────────────────
-  const pasteBox  = document.getElementById('pasteBox');
-  const pasteErr  = document.getElementById('pasteErr');
-  const btnPasteLoad = document.getElementById('btnPasteLoad');
-
-  btnPasteLoad.addEventListener('click', async ()=>{
-    pasteErr.classList.remove('on');
-    const raw = pasteBox.value.trim();
-    if(!raw){ pasteErr.textContent='Please paste some JSON first.'; pasteErr.classList.add('on'); return; }
-    try{
-      const parsed = extractJSON(raw);
-      if(!Array.isArray(parsed)||!parsed.length) throw new Error('Expected a JSON array with at least one transaction');
-      scanned = parsed.map(t=>({
-        description: t.description||t.item||t.name||'Unknown',
-        amount:      Math.abs(parseFloat(t.amount)||0),
-        type:        t.type||'expense',
-        category:    t.category||'Shopping',
-        date:        t.date||new Date().toISOString().split('T')[0],
-        datetime:    t.datetime||t.date||null,
-        dupStatus:   'new',
-        forceInclude:false
-      }));
-      // Save to cache same as scan
-      saveScanCache(scanned);
-      // Backup to rawscan sheet
-      if(accessToken){
-        const scanId = await saveToRawScan(scanned,'claude-vision-paste');
-        if(scanId) window._lastScanId=scanId;
-      }
-      // Run dedup if connected
-      if(accessToken&&dateFrom.value&&dateTo.value){
-        await fetchExistingAndCheck();
-      } else {
-        render();
-      }
-      toast(`Loaded ${scanned.length} transaction${scanned.length!==1?'s':''} from paste`,'ok');
-    }catch(e){
-      pasteErr.textContent='Could not parse JSON: '+e.message;
-      pasteErr.classList.add('on');
-    }
+  const save = safe(async () => {
+    const isShared = scope.value === 'shared', pick = rows.filter(r => r.include && r.amount_cents > 0);
+    if (!pick.length) return alert('Nothing selected.');
+    must(await sb.from('entries').insert(pick.map(r => ({ spent_on: r.spent_on, description: r.description,
+      amount_cents: r.amount_cents, kind: r.kind, category: r.category, shared: isShared,
+      paid_by: isShared ? paidBy.value : me.id, payer_pct: isShared ? +pct.value : 50 }))));
+    out.replaceChildren(h('p', {}, `Saved ${pick.length} entr${pick.length === 1 ? 'y' : 'ies'}.`));
   });
-  // Ollama test button
-  const testBtn=document.getElementById('btnTestOllama');
-  if(testBtn) testBtn.addEventListener('click', testOllamaConnection);
-  // Ollama URL input saves to localStorage
-  const ollamaEl=document.getElementById('cfgOllama');
-  if(ollamaEl) ollamaEl.addEventListener('input',()=>{
-    try{ if(ollamaEl.value) localStorage.setItem(STORAGE_KEYS.ollama,ollamaEl.value); }catch(e){}
-    updateScanBtn();
-  });
-  // Scan mode toggle
-  const toggle=document.getElementById('btnScanToggle');
-  if(toggle) toggle.addEventListener('click',()=>{
-    const ollamaUrl=(document.getElementById('cfgOllama')?.value||'').trim();
-    if(scanMode==='gemini'){
-      if(!ollamaUrl){ toast('Enter an Ollama URL first in the config bar','warn'); return; }
-      scanMode='ollama';
-      document.getElementById('btnScan').classList.add('ollama');
-      toggle.classList.add('ollama');
-      document.getElementById('btnScanLabel').textContent='Scan with Ollama';
-      document.getElementById('btnScanToggleIcon').textContent='🏠';
-      document.getElementById('scanModeTip').textContent='Using Ollama/llama3.2-vision (local) · click 🏠 to switch';
-      document.getElementById('scanModeTip').style.color='var(--purple)';
-    } else {
-      scanMode='gemini';
-      document.getElementById('btnScan').classList.remove('ollama');
-      toggle.classList.remove('ollama');
-      document.getElementById('btnScanLabel').textContent='Scan with Gemini';
-      document.getElementById('btnScanToggleIcon').textContent='🤖';
-      document.getElementById('scanModeTip').textContent='Using Gemini (cloud) · click 🤖 to switch';
-      document.getElementById('scanModeTip').style.color='var(--muted)';
-    }
-    updateScanBtn();
-  });
-  // show restore button if cache exists
-  try{const c=JSON.parse(localStorage.getItem(SCAN_CACHE_KEY)||'null');if(c&&Date.now()-c.ts<3600000){const rb=document.getElementById('btnRestore');if(rb)rb.style.display='block';}}catch(e){}
-  const rb=document.getElementById('btnRestore');
-  if(rb)rb.addEventListener('click',()=>{const cached=loadScanCache();if(!cached){toast('No cached scan found','warn');return;}scanned=cached;scanned.forEach(t=>{if(!t.dupStatus)t.dupStatus='new';});emptyState.style.display='none';results.style.display='block';render();toast('Last scan restored','ok');});const cl=document.getElementById('clearStorage');if(cl)cl.addEventListener('click',e=>{e.preventDefault();try{Object.values(STORAGE_KEYS).forEach(k=>localStorage.removeItem(k));}catch(e){}cfgGemini.value='';cfgClient.value='';cfgSheet.value='';onConfig();toast('Saved settings cleared');});});
+
+  out.replaceChildren(
+    h('div', { className: 'wrap' }, h('table', {},
+      h('thead', {}, h('tr', {}, ['Save', 'Date', 'Description', 'Amount', 'Type', 'Category', ''].map(t => h('th', {}, t)))),
+      h('tbody', {}, rows.map(r => h('tr', {},
+        h('td', {}, h('input', { type: 'checkbox', checked: r.include, ariaLabel: 'Save this row', onchange: e => r.include = e.target.checked })),
+        h('td', {}, h('input', { type: 'date', value: r.spent_on, onchange: e => r.spent_on = e.target.value })),
+        h('td', {}, h('input', { value: r.description, ariaLabel: 'Description', onchange: e => r.description = e.target.value })),
+        h('td', {}, h('input', { type: 'number', step: '0.01', min: '0', ariaLabel: 'Amount', value: (r.amount_cents / 100).toFixed(2),
+          onchange: e => r.amount_cents = toCents(e.target.value) || 0 })),
+        h('td', {}, select(['expense', 'income'], r.kind, v => r.kind = v)),
+        h('td', {}, select(CATS, r.category, v => r.category = v)),
+        h('td', { className: 'dup' }, r.dup ? 'already saved?' : '')))))),
+    h('div', { className: 'row' }, field('Save as', scope), sharedFields, h('button', { className: 'pri', onclick: save }, 'Save selected')));
+}
+
+async function scanView() {
+  const key = h('input', { type: 'password', autocomplete: 'off', placeholder: 'Gemini API key', value: localStorage.getItem('gemini_key') || '' });
+  key.onchange = () => localStorage.setItem('gemini_key', key.value.trim());
+  const file = h('input', { type: 'file', accept: 'image/*' });
+  const paste = h('textarea', { rows: 4, placeholder: 'Or paste a JSON array of transactions' });
+  const status = h('p', { className: 'mut' });
+  const out = h('div');
+  const load = async getText => {
+    status.textContent = 'Working…';
+    try { await review(parseTx(await getText()), out); status.textContent = ''; }
+    catch (err) { status.textContent = 'Error: ' + err.message; }
+  };
+  file.onchange = () => {
+    if (!key.value.trim()) return status.textContent = 'Enter a Gemini API key first (free at aistudio.google.com).';
+    load(() => gemini(file.files[0], key.value.trim()));
+  };
+  $('main').replaceChildren(
+    h('h2', {}, 'Scan'),
+    h('div', { className: 'row' }, field('Gemini API key (stays in this browser)', key), field('Screenshot', file)),
+    paste, h('div', { className: 'row' }, h('button', { onclick: () => load(async () => paste.value) }, 'Load pasted JSON')),
+    status, out);
+}
+
+addEventListener('hashchange', route);
+$('month').value = today().slice(0, 7);
+$('month').onchange = route;
+$('out').onclick = () => sb.auth.signOut();
+sb.auth.onAuthStateChange(ev => { if (ev === 'SIGNED_OUT') location.reload(); });
+const { data: { session } } = await sb.auth.getSession();
+session ? start(session.user).catch(err => alert(err.message)) : loginView();
 </script>
 </body>
 </html>
