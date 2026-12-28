@@ -41,8 +41,8 @@ your avatar.
 - **Shared:** joint entries. Set who paid and the payer's share (50% = even split, 0% = paid entirely for the other person).
 - **Shared tabs:** Everyday plus any you add with **＋ New tab** (e.g. "Trip to JPN"). A tab both of you see once it has
   an entry. Move an entry between tabs in its edit sheet. The Report and balance cover all tabs together.
-- **Import a Splitwise CSV** (bottom of a shared tab): Splitwise → group → Export as spreadsheet. It asks which name is
-  you, shows the balance it will produce (checked against Splitwise's total), and skips rows already saved.
+- **Import a Splitwise CSV** (bottom of a shared tab): Splitwise → group → Export as spreadsheet. It asks which shared
+  tab to put it in (a new name makes the tab; the group name in the file name is suggested), which name is you, shows the balance it will produce (checked against Splitwise's total), and skips rows already saved.
   Splitwise categories map to the app's (Dining out → Food & Drink, Payment → Settlement, …). A row where nobody owes
   anything is saved as paid by the first person at 100%, because the file doesn't say who paid.
 - **Report:** per-item split for the month, who owes whom this month, and the running balance.
