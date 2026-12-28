@@ -1,1057 +1,894 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Expense Scanner</title>
-  <link href="https://fonts.googleapis.com/css2?family=DM+Mono:ital,wght@0,400;0,500;1,400&family=Fraunces:ital,opsz,wght@0,9..144,300;0,9..144,600;1,9..144,300&display=swap" rel="stylesheet" />
-  <script src="https://accounts.google.com/gsi/client" async defer></script>
-  <style>
-    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
-    :root {
-      --bg: #0b0d0f; --surface: #131619; --surface2: #1a1e22; --border: #242a2f;
-      --accent: #7dd3fc; --accent-dim: rgba(125,211,252,0.1);
-      --green: #86efac; --green-dim: rgba(134,239,172,0.1);
-      --yellow: #fde68a; --red: #fca5a5; --red-dim: rgba(252,165,165,0.1);
-      --orange: #fdba74; --purple: #c4b5fd; --text: #dde4eb; --muted: #5a6675; --muted2: #3d4855;
-    }
-    body { background:var(--bg); color:var(--text); font-family:'DM Mono',monospace; min-height:100vh; display:flex; flex-direction:column; }
-    body::after { content:''; position:fixed; inset:0; background-image:linear-gradient(rgba(125,211,252,0.012) 1px,transparent 1px),linear-gradient(90deg,rgba(125,211,252,0.012) 1px,transparent 1px); background-size:48px 48px; pointer-events:none; z-index:0; }
-    * { position:relative; z-index:1; }
-    header { padding:1rem 1.75rem; border-bottom:1px solid var(--border); display:flex; align-items:center; justify-content:space-between; background:rgba(11,13,15,0.9); backdrop-filter:blur(10px); position:sticky; top:0; z-index:100; }
-    .logo { display:flex; align-items:baseline; gap:0.7rem; }
-    .logo h1 { font-family:'Fraunces',serif; font-size:1.4rem; font-weight:300; color:var(--accent); letter-spacing:-0.02em; }
-    .logo .ver { font-size:0.6rem; color:var(--muted); text-transform:uppercase; letter-spacing:0.15em; }
-    .pills { display:flex; gap:0.75rem; align-items:center; }
-    .pill { display:flex; align-items:center; gap:0.35rem; font-size:0.65rem; color:var(--muted); padding:0.25rem 0.6rem; background:var(--surface); border:1px solid var(--border); border-radius:20px; transition:all 0.2s; }
-    .pill .dot { width:5px; height:5px; border-radius:50%; background:var(--muted2); transition:all 0.3s; }
-    .pill.ok { color:var(--green); border-color:rgba(134,239,172,0.2); }
-    .pill.ok .dot { background:var(--green); box-shadow:0 0 4px var(--green); }
-    .config { background:var(--surface); border-bottom:1px solid var(--border); padding:1rem 1.75rem; display:grid; grid-template-columns:1fr 1.4fr 1.4fr auto; gap:0.75rem; align-items:end; }
-    @media(max-width:900px){ .config { grid-template-columns:1fr 1fr; } }
-    .field { display:flex; flex-direction:column; gap:0.3rem; }
-    .field label { font-size:0.58rem; text-transform:uppercase; letter-spacing:0.12em; color:var(--muted); }
-    .field input { background:var(--bg); border:1px solid var(--border); border-radius:4px; padding:0.45rem 0.7rem; color:var(--text); font-family:'DM Mono',monospace; font-size:0.75rem; outline:none; transition:border-color 0.2s,box-shadow 0.2s; }
-    .field input:focus { border-color:var(--accent); box-shadow:0 0 0 2px var(--accent-dim); }
-    .field input::placeholder { color:var(--muted2); }
-    .btn-connect { padding:0.45rem 1.1rem; height:34px; background:var(--accent); color:#0b0d0f; border:none; border-radius:4px; font-family:'DM Mono',monospace; font-size:0.72rem; font-weight:500; cursor:pointer; white-space:nowrap; transition:opacity 0.2s; }
-    .btn-connect:hover { opacity:0.85; }
-    .btn-connect:disabled { opacity:0.35; cursor:not-allowed; }
-    .btn-connect.connected { background:transparent; border:1px solid var(--green); color:var(--green); }
-    main { flex:1; display:grid; grid-template-columns:380px 1fr; }
-    @media(max-width:900px){ main { grid-template-columns:1fr; } }
-    .left { border-right:1px solid var(--border); padding:1.5rem 1.75rem; display:flex; flex-direction:column; gap:1rem; }
-    .right { padding:1.5rem 1.75rem; overflow-y:auto; }
-    .slabel { font-size:0.58rem; text-transform:uppercase; letter-spacing:0.15em; color:var(--muted); margin-bottom:0.6rem; display:block; }
-    .dropzone { border:1.5px dashed var(--border); border-radius:7px; padding:2rem 1.25rem; text-align:center; cursor:pointer; background:var(--surface); position:relative; transition:border-color 0.2s,background 0.2s; }
-    .dropzone:hover, .dropzone.over { border-color:var(--accent); background:var(--accent-dim); }
-    .dropzone .di { font-size:2rem; display:block; margin-bottom:0.6rem; }
-    .dropzone p { font-size:0.72rem; color:var(--muted); line-height:1.7; }
-    .dropzone strong { color:var(--text); }
-    .preview { position:relative; border-radius:7px; overflow:hidden; border:1px solid var(--border); }
-    .preview img { width:100%; max-height:260px; object-fit:contain; display:block; background:var(--surface2); }
-    .preview-rm { position:absolute; top:0.4rem; right:0.4rem; background:rgba(0,0,0,0.8); border:1px solid var(--border); color:var(--red); border-radius:3px; padding:0.15rem 0.45rem; font-size:0.62rem; cursor:pointer; font-family:'DM Mono',monospace; }
-    .date-row { display:grid; grid-template-columns:1fr 1fr; gap:0.6rem; }
-    .date-row input[type=date] { background:var(--surface); border:1px solid var(--border); border-radius:4px; padding:0.4rem 0.6rem; color:var(--text); font-family:'DM Mono',monospace; font-size:0.72rem; outline:none; width:100%; transition:border-color 0.2s; }
-    .date-row input[type=date]:focus { border-color:var(--accent); }
-    .date-row input[type=date]::-webkit-calendar-picker-indicator { filter:invert(0.5); }
-    /* split scan button */
-    .scan-wrap { display:flex; border-radius:6px; overflow:hidden; }
-    .btn-scan { flex:1; padding:0.8rem 1rem; background:var(--accent); color:#0b0d0f; border:none; font-family:'Fraunces',serif; font-size:1rem; font-weight:600; cursor:pointer; transition:opacity 0.2s; display:flex; align-items:center; justify-content:center; gap:0.4rem; }
-    .btn-scan:hover { opacity:0.88; }
-    .btn-scan:disabled { opacity:0.3; cursor:not-allowed; }
-    .btn-scan-toggle { width:42px; background:var(--accent); color:#0b0d0f; border:none; border-left:1.5px solid rgba(0,0,0,0.2); cursor:pointer; font-size:0.75rem; display:flex; align-items:center; justify-content:center; transition:opacity 0.2s; flex-shrink:0; position:relative; }
-    .btn-scan-toggle:hover { opacity:0.85; }
-    .btn-scan-toggle:disabled { opacity:0.3; cursor:not-allowed; }
-    .btn-scan-toggle.ollama { background:var(--purple); border-left-color:rgba(0,0,0,0.2); }
-    .btn-scan.ollama { background:var(--purple); }
-    .scan-mode-tip { font-size:0.6rem; color:var(--muted); text-align:center; margin-top:0.3rem; }
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#FFF0BF">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>👛</text></svg>">
+<title>Spending</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;700&family=Fredoka:wght@500;600&display=swap">
+<style>
+  :root {
+    --butter: #FFF0BF; --butter-deep: #F3D98A; --cream: #FFF9E4; --paper: #FFFFFF;
+    --ink: #2D2140; --ink-soft: #645775;
+    --a: #FF5D8F; --b: #00A19A;  /* replaced at sign-in by each person's chosen colour */
+    --a-tint: color-mix(in srgb, var(--a) 20%, white); --b-tint: color-mix(in srgb, var(--b) 20%, white);
+    --green: #13804A; --red: #B3261E;
+    --display: 'Fredoka', ui-rounded, system-ui, sans-serif; --body: 'Figtree', system-ui, sans-serif;
+    color-scheme: light;
+  }
+  * { box-sizing: border-box }
+  body { margin: 0; background: var(--butter); color: var(--ink); font: 16px/1.5 var(--body); -webkit-tap-highlight-color: transparent }
+  h1, h2, h3 { font-family: var(--display); font-weight: 600; line-height: 1.15; margin: 0 }
+  button, input, select, textarea { font: inherit; color: inherit }
+  :focus-visible { outline: 3px solid var(--ink); outline-offset: 2px }
+  [hidden] { display: none !important }
+  .vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap }
+  .s { font-size: .875rem; color: var(--ink-soft) }
+  .amt { font-family: var(--display); font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap }
+  .income { color: var(--green) }
 
-    /* input mode tabs */
-    .mode-tabs { display:flex; gap:0; border:1px solid var(--border); border-radius:6px; overflow:hidden; margin-bottom:0.75rem; }
-    .mode-tab { flex:1; padding:0.45rem 0.5rem; background:var(--surface); color:var(--muted); border:none; font-family:'DM Mono',monospace; font-size:0.65rem; cursor:pointer; transition:background 0.15s,color 0.15s; text-align:center; border-right:1px solid var(--border); }
-    .mode-tab:last-child { border-right:none; }
-    .mode-tab.active { background:var(--surface2); color:var(--text); }
-    .mode-tab:hover:not(.active) { color:var(--accent); }
+  /* header */
+  .top { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; max-width: 44rem; margin: auto;
+    padding: max(.9rem, env(safe-area-inset-top)) 1rem .5rem }
+  .brand { font: 600 1.4rem var(--display); margin-right: auto }
+  .month { display: flex; align-items: center; background: var(--paper); border-radius: 999px; padding: .2rem }
+  .month input { border: 0; background: none; font-weight: 700; text-align: center; min-width: 9.5rem; padding: .3rem }
+  .ib { width: 2.25rem; height: 2.25rem; border: 0; border-radius: 50%; background: var(--butter); font: 600 1.3rem/1 var(--display); cursor: pointer }
+  .me { border: 0; background: none; padding: 0; cursor: pointer; border-radius: 50% }
+  @media (max-width: 30rem) { .month { order: 3; flex-basis: 100%; justify-content: space-between } }
 
-    /* paste panel */
-    .paste-panel { display:none; flex-direction:column; gap:0.6rem; }
-    .paste-panel.visible { display:flex; }
-    .paste-box {
-      background:var(--surface); border:1.5px dashed var(--border); border-radius:7px;
-      padding:0.75rem; min-height:140px; resize:vertical;
-      color:var(--text); font-family:'DM Mono',monospace; font-size:0.7rem;
-      line-height:1.6; outline:none; width:100%; transition:border-color 0.2s;
-    }
-    .paste-box:focus { border-color:var(--accent); }
-    .paste-box::placeholder { color:var(--muted2); }
-    .btn-paste-load {
-      padding:0.8rem; background:var(--accent); color:#0b0d0f;
-      border:none; border-radius:6px;
-      font-family:'Fraunces',serif; font-size:1rem; font-weight:600;
-      cursor:pointer; transition:opacity 0.2s;
-      display:flex; align-items:center; justify-content:center; gap:0.4rem;
-    }
-    .btn-paste-load:hover { opacity:0.88; }
-    .btn-paste-load:disabled { opacity:0.3; cursor:not-allowed; }
-    .paste-hint { font-size:0.6rem; color:var(--muted); line-height:1.8; padding:0.6rem 0.75rem; background:var(--surface); border-radius:5px; border:1px solid var(--border); }
-    .paste-hint strong { color:var(--muted2); display:block; margin-bottom:0.2rem; }
-    .paste-hint code { color:var(--accent); }
-    .progress { display:none; flex-direction:column; gap:0.4rem; }
-    .progress.on { display:flex; }
-    .prog-track { height:2px; background:var(--border); border-radius:2px; overflow:hidden; }
-    .prog-fill { height:100%; background:var(--accent); border-radius:2px; animation:progAnim 2s ease-in-out infinite; }
-    @keyframes progAnim { 0%{width:5%} 60%{width:75%} 100%{width:95%} }
-    .prog-txt { font-size:0.68rem; color:var(--muted); }
-    .errmsg { background:var(--red-dim); border:1px solid rgba(252,165,165,0.25); border-radius:5px; padding:0.65rem 0.9rem; font-size:0.72rem; color:var(--red); display:none; }
-    .errmsg.on { display:block; }
-    .hint { background:var(--surface); border:1px solid var(--border); border-radius:5px; padding:0.75rem 1rem; font-size:0.62rem; color:var(--muted); line-height:1.9; }
-    .hint strong { color:var(--muted2); display:block; margin-bottom:0.2rem; }
-    .hint a { color:var(--accent); text-decoration:none; }
-    .empty { height:100%; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:0.6rem; color:var(--muted); font-size:0.75rem; text-align:center; }
-    .empty .ico { font-size:2.5rem; opacity:0.35; }
-    .dup-banner { background:rgba(253,186,116,0.08); border:1px solid rgba(253,186,116,0.3); border-radius:6px; padding:0.75rem 1rem; margin-bottom:1.25rem; font-size:0.72rem; color:var(--orange); display:none; }
-    .dup-banner.on { display:block; }
-    .dup-banner strong { display:block; margin-bottom:0.3rem; }
-    .action-row { display:flex; align-items:center; gap:0.75rem; margin-bottom:1.25rem; flex-wrap:wrap; }
-    .btn-push { padding:0.42rem 1rem; background:transparent; border:1.5px solid var(--green); color:var(--green); border-radius:4px; font-family:'DM Mono',monospace; font-size:0.72rem; cursor:pointer; transition:background 0.2s,color 0.2s; display:flex; align-items:center; gap:0.35rem; }
-    .btn-push:hover { background:var(--green); color:#0b0d0f; }
-    .btn-push:disabled { opacity:0.35; cursor:not-allowed; }
-    .btn-csv { padding:0.42rem 1rem; background:transparent; border:1px solid var(--border); color:var(--muted); border-radius:4px; font-family:'DM Mono',monospace; font-size:0.72rem; cursor:pointer; transition:border-color 0.2s,color 0.2s; }
-    .btn-csv:hover { border-color:var(--accent); color:var(--accent); }
-    .push-count { margin-left:auto; font-size:0.65rem; color:var(--muted); }
-    .tx-list { display:flex; flex-direction:column; gap:0.45rem; margin-bottom:1.25rem; }
-    .tx-card { border-radius:6px; padding:0.75rem 1rem; display:flex; align-items:center; gap:0.75rem; border:1px solid var(--border); background:var(--surface); transition:border-color 0.15s; animation:fadeUp 0.2s ease; }
-    @keyframes fadeUp { from{opacity:0;transform:translateY(5px)} to{opacity:1;transform:none} }
-    .tx-card:hover { border-color:var(--muted2); }
-    .tx-card.dup-exact { background:rgba(252,165,165,0.05); border-color:rgba(252,165,165,0.25); }
-    .tx-card.dup-fuzzy { background:rgba(253,186,116,0.05); border-color:rgba(253,186,116,0.2); }
-    .tx-icon { width:34px; height:34px; border-radius:7px; background:var(--surface2); display:flex; align-items:center; justify-content:center; font-size:0.9rem; flex-shrink:0; }
-    .tx-body { flex:1; min-width:0; }
-    .tx-name { font-size:0.8rem; color:var(--text); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; margin-bottom:0.25rem; }
-    .tx-meta { display:flex; align-items:center; gap:0.5rem; flex-wrap:wrap; }
-    .tx-cat-sel { background:var(--surface2); border:1px solid var(--border); border-radius:3px; color:var(--muted); font-family:'DM Mono',monospace; font-size:0.62rem; padding:0.12rem 0.35rem; outline:none; cursor:pointer; }
-    .tx-date-inp { background:var(--surface2); border:1px solid var(--border); border-radius:3px; color:var(--muted); font-family:'DM Mono',monospace; font-size:0.62rem; padding:0.12rem 0.35rem; outline:none; width:110px; }
-    .dup-tag { font-size:0.58rem; padding:0.1rem 0.4rem; border-radius:20px; font-weight:500; }
-    .dup-tag.exact { background:var(--red-dim); color:var(--red); border:1px solid rgba(252,165,165,0.25); }
-    .dup-tag.fuzzy { background:rgba(253,186,116,0.1); color:var(--orange); border:1px solid rgba(253,186,116,0.25); }
-    .tx-right { display:flex; flex-direction:column; align-items:flex-end; gap:0.3rem; flex-shrink:0; }
-    .tx-amt { font-size:0.9rem; font-weight:500; }
-    .tx-amt.expense { color:var(--yellow); }
-    .tx-amt.income { color:var(--green); }
-    .tx-del { background:none; border:none; color:var(--muted2); cursor:pointer; font-size:0.62rem; font-family:'DM Mono',monospace; transition:color 0.15s; }
-    .tx-del:hover { color:var(--red); }
-    .tx-toggle { background:none; border:1px solid var(--border); border-radius:3px; color:var(--muted); cursor:pointer; font-size:0.6rem; font-family:'DM Mono',monospace; padding:0.1rem 0.35rem; transition:all 0.15s; }
-    .tx-toggle:hover { border-color:var(--orange); color:var(--orange); }
-    .tx-toggle.forced { border-color:var(--green); color:var(--green); }
-    .summary { background:var(--surface); border:1px solid var(--border); border-radius:6px; padding:1rem 1.25rem; margin-bottom:1.25rem; }
-    .summary h3 { font-size:0.58rem; text-transform:uppercase; letter-spacing:0.15em; color:var(--muted); margin-bottom:0.85rem; }
-    .sum-grid { display:grid; grid-template-columns:repeat(3,1fr); gap:0.35rem 1rem; }
-    .sum-row { display:flex; justify-content:space-between; font-size:0.7rem; }
-    .sum-row .k { color:var(--muted); }
-    .sum-row .v { color:var(--text); }
-    .toast { position:fixed; bottom:1.5rem; right:1.5rem; background:var(--surface2); border:1px solid var(--border); border-radius:7px; padding:0.7rem 1.1rem; font-size:0.75rem; color:var(--text); opacity:0; transform:translateY(8px); transition:opacity 0.25s,transform 0.25s; pointer-events:none; z-index:999; max-width:300px; }
-    .toast.on { opacity:1; transform:none; }
-    .toast.ok { border-color:rgba(134,239,172,0.3); color:var(--green); }
-    .toast.err { border-color:rgba(252,165,165,0.3); color:var(--red); }
-    .toast.warn { border-color:rgba(253,186,116,0.3); color:var(--orange); }
-    footer { padding:0.6rem 1.75rem; border-top:1px solid var(--border); font-size:0.58rem; color:var(--muted2); display:flex; justify-content:space-between; }
-  </style>
+  /* bottom tabs */
+  .tabs { position: fixed; z-index: 5; left: 50%; transform: translateX(-50%); bottom: max(.8rem, env(safe-area-inset-bottom));
+    display: flex; gap: .2rem; padding: .3rem; background: var(--ink); border-radius: 999px; box-shadow: 0 6px 20px rgb(45 33 64 / .25) }
+  .tabs a { color: #fff; opacity: .78; text-decoration: none; font: 500 1rem var(--display); padding: .5rem 1rem; border-radius: 999px }
+  .tabs a.on { background: var(--butter); color: var(--ink); opacity: 1 }
+  .tabs a:focus-visible { outline-color: var(--butter) }
+
+  main { max-width: 44rem; margin: auto; padding: .5rem 1rem 8rem }
+  .page-title { font-size: 1.15rem; color: var(--ink-soft); font-weight: 500; margin: .75rem .25rem 0 }
+
+  /* totals at the top of a list */
+  .sum { display: flex; flex-wrap: wrap; align-items: baseline; gap: .25rem 1.5rem; margin: .25rem .25rem 1rem }
+  .sum .big { font: 600 2.6rem/1.1 var(--display); font-variant-numeric: tabular-nums }
+
+  /* entry rows */
+  .day { font: 500 .9rem var(--display); color: var(--ink-soft); margin: 1.1rem .5rem .4rem }
+  .list { display: grid; gap: .4rem }
+  .item { display: grid; grid-template-columns: 2.6rem minmax(0, 1fr) auto; gap: .75rem; align-items: center; width: 100%;
+    text-align: left; background: var(--paper); border: 0; border-radius: 20px; padding: .7rem .9rem }
+  button.item { cursor: pointer }
+  button.item:hover { background: var(--cream) }
+  .item .t { font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+  .item > .amt { font-size: 1.05rem; text-align: right }
+  .emo { width: 2.6rem; height: 2.6rem; border-radius: 50%; display: grid; place-items: center; background: var(--butter); font-size: 1.2rem }
+  .split { display: flex; width: 4.5rem; height: 6px; margin: .4rem 0 0 auto; border-radius: 3px; overflow: hidden; background: var(--b) }
+  .split i { background: var(--a) }
+  .chips { display: flex; flex-wrap: wrap; gap: .3rem; margin-top: .25rem }
+  .chip { font-size: .8rem; font-weight: 500; padding: .05rem .5rem; border-radius: 999px; white-space: nowrap }
+  .chip.p-a { background: var(--a-tint) } .chip.p-b { background: var(--b-tint) }
+  .chip.warn { background: #FBE3E1; color: var(--red) }
+  .empty { text-align: center; padding: 3rem 1rem }
+  .empty .emo { margin: 0 auto .75rem; width: 4rem; height: 4rem; font-size: 2rem; background: var(--cream) }
+
+  .av { display: inline-grid; place-items: center; flex: none; width: 1.75rem; height: 1.75rem; border-radius: 50%;
+    font: 600 .95rem var(--display); color: var(--ink) }
+  .av.p-a { background: var(--a) } .av.p-b { background: var(--b) }
+  .av.lg { width: 3.6rem; height: 3.6rem; font-size: 1.6rem }
+  .me .av { width: 2.25rem; height: 2.25rem }
+  img.av { object-fit: cover } img.av.p-a { box-shadow: 0 0 0 2px var(--a) } img.av.p-b { box-shadow: 0 0 0 2px var(--b) }
+  .swatches { display: flex; flex-wrap: wrap; gap: .7rem; padding: .3rem 0 }
+  .swatches label { position: relative }
+  .swatches input { position: absolute; inset: 0; margin: 0; opacity: 0 }
+  .swatches span { display: block; width: 2.4rem; height: 2.4rem; border-radius: 50%; cursor: pointer }
+  .swatches input:checked + span { box-shadow: 0 0 0 3px var(--paper), 0 0 0 6px var(--ink) }
+  .swatches input:focus-visible + span { outline: 3px solid var(--ink); outline-offset: 5px }
+  .swatches input:disabled + span { opacity: .25; cursor: not-allowed }
+  .photo { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; margin-bottom: 1rem }
+  .photo .av { margin-right: .4rem }
+
+  .fab { position: fixed; z-index: 4; right: max(1rem, calc(50% - 21rem)); bottom: calc(max(.8rem, env(safe-area-inset-bottom)) + 4.2rem);
+    width: 3.6rem; height: 3.6rem; border: 0; border-radius: 50%; background: var(--ink); color: var(--butter);
+    font: 500 2.2rem/1 var(--display); cursor: pointer; box-shadow: 0 6px 18px rgb(45 33 64 / .3) }
+
+  /* buttons and fields */
+  .btn { border: 0; border-radius: 999px; padding: .7rem 1.3rem; background: var(--butter); font: 600 1rem var(--display); cursor: pointer }
+  .btn.pri { background: var(--ink); color: #fff }
+  .btn.quiet { background: var(--paper) }
+  .btn.danger { background: none; color: var(--red); padding-inline: .4rem; margin-right: auto }
+  .f { display: grid; gap: .3rem; margin-bottom: .9rem }
+  .f > span { font-size: .875rem; font-weight: 500; color: var(--ink-soft) }
+  .f input, .f select, .field { width: 100%; padding: .65rem .8rem; border: 2px solid var(--butter-deep); border-radius: 14px; background: var(--cream) }
+  .f input:focus, .f select:focus, .field:focus { border-color: var(--ink); outline: none }
+  input[type=range] { accent-color: var(--ink); padding: 0; border: 0; background: none }
+  .seg { display: flex; gap: .25rem; padding: .25rem; background: var(--butter); border-radius: 999px }
+  .seg label { flex: 1; position: relative }
+  .seg input { position: absolute; opacity: 0; inset: 0; margin: 0 }
+  .seg span { display: flex; align-items: center; justify-content: center; gap: .4rem; padding: .45rem .8rem; border-radius: 999px; font-weight: 700; cursor: pointer }
+  .seg input:checked + span { background: var(--paper); box-shadow: 0 1px 2px rgb(45 33 64 / .15) }
+  .seg input:focus-visible + span { outline: 3px solid var(--ink) }
+
+  /* add / edit sheet */
+  dialog.sheet { border: 0; padding: 0; width: min(100% - 2rem, 30rem); max-height: 92vh; border-radius: 28px; background: var(--paper); color: var(--ink) }
+  dialog.sheet::backdrop { background: rgb(45 33 64 / .45) }
+  dialog.sheet form { padding: 1.3rem 1.3rem 1.4rem }
+  dialog.sheet h2 { font-size: 1.3rem; margin-bottom: .6rem }
+  .big-amt { width: 100%; border: 0; border-bottom: 3px solid var(--butter-deep); background: none; padding: .1rem 0 .2rem;
+    font: 600 2.6rem var(--display); font-variant-numeric: tabular-nums; margin-bottom: .75rem }
+  .big-amt:focus { outline: none; border-color: var(--ink) }
+  .big-amt { -moz-appearance: textfield } .big-amt::-webkit-inner-spin-button { -webkit-appearance: none }
+  .sheet .seg { margin-bottom: 1rem }
+  .actions { display: flex; gap: .5rem; justify-content: flex-end; margin-top: 1.25rem }
+  @media (max-width: 36rem) {
+    dialog.sheet { width: 100%; max-width: 100%; margin: auto 0 0; border-radius: 28px 28px 0 0 }
+    dialog.sheet form { padding-bottom: max(1.4rem, env(safe-area-inset-bottom)) }
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    dialog.sheet[open] { animation: rise .22s ease-out }
+    @keyframes rise { from { transform: translateY(1.5rem); opacity: 0 } }
+  }
+
+  /* report */
+  .seesaw { position: relative; height: 7.5rem; max-width: 20rem; margin: 1.25rem auto 0 }
+  .beam { position: absolute; left: 0; right: 0; top: 4rem; height: 10px; border-radius: 5px; background: var(--ink); transform: rotate(var(--tilt, 0deg)) }
+  .beam .av { position: absolute; bottom: calc(100% + 2px) } .beam .av:first-child { left: .4rem } .beam .av:last-child { right: .4rem }
+  .fulcrum { position: absolute; left: 50%; top: calc(4rem + 5px); transform: translateX(-50%);
+    border: solid transparent; border-width: 0 2.2rem 3rem; border-bottom-color: var(--ink) }
+  @media (prefers-reduced-motion: no-preference) { .beam { transition: transform 1.2s cubic-bezier(.34, 1.56, .64, 1) .15s } }
+  .verdict { text-align: center; font-size: clamp(1.7rem, 7vw, 2.4rem); margin: .4rem 0 .2rem }
+  .settle { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: .5rem 1rem; text-align: center; margin-bottom: 1.5rem }
+  .people { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .6rem }
+  .person { border-radius: 22px; padding: .9rem 1rem }
+  .person.p-a { background: var(--a-tint) } .person.p-b { background: var(--b-tint) }
+  .person .who { display: flex; align-items: center; gap: .5rem; font-weight: 700; margin-bottom: .4rem }
+  .person dl { margin: 0 }
+  .person dt { font-size: .875rem; color: var(--ink-soft) } .person dd { margin: 0 0 .3rem; font-size: 1.1rem }
+  .sec { font-size: 1.2rem; margin: 2rem .25rem .6rem }
+  .bars { display: grid; gap: .7rem; background: var(--paper); border-radius: 22px; padding: 1rem 1.1rem }
+  .bar { display: grid; grid-template-columns: 1.6rem 1fr; gap: .6rem; align-items: center }
+  .bar .bl { display: flex; justify-content: space-between; gap: .5rem }
+  .track { height: .6rem; border-radius: 999px; background: var(--butter); overflow: hidden; margin-top: .2rem }
+  .track i { display: block; height: 100%; border-radius: 999px; background: var(--ink) }
+  .lines { display: grid; grid-template-columns: 1fr auto; row-gap: .35rem; padding-top: .6rem }
+  .lines .amt { padding-left: 1rem; text-align: right }
+  .lines .all { font-weight: 700; border-top: 2px solid var(--butter-deep); padding-top: .35rem }
+
+  /* report calendar: personal chips carry your colour, shared chips carry both */
+  .cal { background: var(--paper); border-radius: 22px; padding: .6rem }
+  .cal-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 3px }
+  .wd { text-align: center; font-size: .75rem; font-weight: 500; color: var(--ink-soft); padding: .15rem 0 .3rem }
+  .cd { display: flex; flex-direction: column; gap: 2px; min-width: 0; min-height: 4.4rem; padding: 3px; border: 0; border-radius: 10px; background: var(--cream); text-align: left }
+  button.cd { cursor: pointer }
+  button.cd:hover { background: var(--butter) }
+  .cd.sel { box-shadow: inset 0 0 0 2px var(--ink) }
+  .dn { align-self: flex-start; font: 600 .8rem/1.4 var(--display); padding: 0 .3rem; border-radius: 999px }
+  .cd.today .dn { background: var(--ink); color: #fff }
+  .ce { display: flex; justify-content: space-between; gap: 3px; padding: 1px 3px 1px 7px; border-radius: 5px; font-size: .68rem; line-height: 1.35; white-space: nowrap; overflow: hidden }
+  .ce .ct { overflow: hidden; text-overflow: ellipsis }
+  .ce .ca { font-weight: 700; font-variant-numeric: tabular-nums }
+  .ce.income .ca { color: var(--green) }
+  .ce.mine, .legend .mine { background: var(--me-tint); box-shadow: inset 3px 0 var(--me) }
+  .ce.sh, .legend .sh { background: linear-gradient(90deg, var(--a-tint), var(--b-tint)); box-shadow: inset 3px 0 var(--a), inset 6px 0 var(--b) }
+  .ce.sh { padding-left: 9px }
+  .cm { font-size: .65rem; color: var(--ink-soft); padding-left: 3px }
+  .legend { display: flex; justify-content: flex-end; align-items: center; gap: 1rem; margin: .1rem .3rem .5rem; font-size: .8rem; color: var(--ink-soft) }
+  .legend i { display: inline-block; width: 1.5rem; height: .75rem; border-radius: 3px; margin-right: .35rem; vertical-align: -1px }
+  .legend label { display: flex; align-items: center; gap: .35rem; cursor: pointer }
+  .legend label i { margin-right: 0 }
+  .legend input { width: 1rem; height: 1rem; margin: 0; accent-color: var(--ink) }
+  @media (max-width: 36rem) { .ce { justify-content: flex-end } .ce .ct { display: none } }
+
+  /* scan */
+  .drop { display: grid; place-items: center; gap: .2rem; text-align: center; padding: 2.25rem 1rem; margin-top: 1rem;
+    border: 3px dashed var(--butter-deep); border-radius: 28px; background: var(--cream); cursor: pointer }
+  .drop:focus-within, .drop.over { border-color: var(--ink) }
+  .drop .emo { width: 3.5rem; height: 3.5rem; font-size: 1.7rem; background: var(--butter); margin-bottom: .4rem }
+  details.box { background: var(--paper); border-radius: 20px; padding: .8rem 1rem; margin-top: .75rem }
+  details.box summary { cursor: pointer; font-weight: 700 }
+  details.box[open] summary { margin-bottom: .75rem }
+  textarea.field { min-height: 7rem; resize: vertical; margin-bottom: .6rem }
+  .rv { display: grid; grid-template-columns: auto minmax(0, 1fr) 7rem; gap: .5rem; align-items: center; background: var(--paper); border-radius: 20px; padding: .75rem }
+  .rv.off { opacity: .55 }
+  .rv input[type=checkbox] { width: 1.3rem; height: 1.3rem; accent-color: var(--ink) }
+  .rv .more { grid-column: 2 / -1; display: flex; flex-wrap: wrap; gap: .4rem; align-items: center }
+  .rv .field { padding: .45rem .6rem; width: auto; min-width: 0 }
+  .rv .grow { flex: 1 }
+  .savebar { position: sticky; bottom: calc(max(.8rem, env(safe-area-inset-bottom)) + 4.2rem); display: flex; flex-wrap: wrap; align-items: center; gap: .6rem;
+    margin-top: 1rem; padding: .75rem; background: var(--paper); border-radius: 24px; box-shadow: 0 6px 20px rgb(45 33 64 / .18) }
+  .savebar .seg { flex: 1 1 12rem }
+  .msg { margin: 1rem .25rem }
+
+  /* report a problem */
+  .issue-form { background: var(--paper); border-radius: 22px; padding: 1rem 1.1rem; margin-top: 1rem }
+  .thumbs { display: flex; flex-wrap: wrap; gap: .5rem }
+  .thumb { position: relative; display: block; width: 5.5rem; height: 5.5rem; padding: 0; border: 0; border-radius: 14px; overflow: hidden; background: var(--butter) }
+  .thumb img { display: block; width: 100%; height: 100%; object-fit: cover }
+  .thumb button { position: absolute; top: .25rem; right: .25rem; width: 1.6rem; height: 1.6rem; border: 0; border-radius: 50%;
+    background: var(--ink); color: #fff; font-weight: 700; line-height: 1; cursor: pointer }
+  button.thumb { cursor: zoom-in }
+  .chip.ok { background: #D7F0E0; color: var(--green) }
+  .pre { white-space: pre-wrap; margin: .6rem 0 }
+  .errs { white-space: pre-wrap; font-size: .8rem; background: var(--cream); padding: .6rem .75rem; border-radius: 12px; overflow-x: auto }
+  .issue summary { overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+  .err { color: var(--red) }
+
+  /* sign in */
+  .login { max-width: 24rem; margin: 3rem auto; text-align: center }
+  .login h1 { font-size: 2.2rem; margin-bottom: .5rem }
+  .login form { display: grid; gap: .6rem; margin-top: 1.5rem; text-align: left }
+</style>
 </head>
 <body>
-<header>
-  <div class="logo">
-    <h1>Expense Scanner</h1>
-    <span class="ver">// gemini + sheets + dedup</span>
+<header class="top">
+  <span class="brand" id="brand">Spending</span>
+  <div class="month" id="monthBox" hidden>
+    <button class="ib" id="prev" aria-label="Previous month">‹</button>
+    <input type="month" id="month" aria-label="Month">
+    <button class="ib" id="next" aria-label="Next month">›</button>
   </div>
-  <div class="pills">
-    <div class="pill" id="pillGemini"><div class="dot"></div>Gemini</div>
-    <div class="pill" id="pillDrive"><div class="dot"></div>Drive</div>
-    <div class="pill" id="pillOllama"><div class="dot"></div>Ollama</div>
-  </div>
+  <button class="me" id="out" hidden></button>
 </header>
-<div class="config">
-  <div class="field">
-    <label>Gemini API Key</label>
-    <input type="password" id="cfgGemini" placeholder="AIza..." />
-  </div>
-  <div class="field">
-    <label>Google OAuth Client ID</label>
-    <input type="text" id="cfgClient" placeholder="xxxxxx.apps.googleusercontent.com" />
-  </div>
-  <div class="field">
-    <label>Spreadsheet ID</label>
-    <input type="text" id="cfgSheet" placeholder="From your Google Sheet URL" />
-  </div>
-  <button class="btn-connect" id="btnConnect" disabled>Connect Drive</button>
-  <div class="field" style="grid-column:1/-1;display:grid;grid-template-columns:1fr auto;gap:0.75rem;align-items:end;padding-top:0.5rem;border-top:1px solid var(--border);margin-top:0.25rem;">
-    <div>
-      <label style="font-size:0.58rem;text-transform:uppercase;letter-spacing:0.12em;color:var(--muted);display:block;margin-bottom:0.3rem;">Ollama URL <span style="color:var(--muted2)">(optional fallback · llama3.2-vision)</span></label>
-      <input type="text" id="cfgOllama" placeholder="http://localhost:11434" style="width:100%;background:var(--bg);border:1px solid var(--border);border-radius:4px;padding:0.45rem 0.7rem;color:var(--text);font-family:'DM Mono',monospace;font-size:0.75rem;outline:none;" />
-    </div>
-    <button id="btnTestOllama" style="height:34px;padding:0 1rem;background:transparent;border:1px solid var(--border);color:var(--muted);border-radius:4px;font-family:'DM Mono',monospace;font-size:0.72rem;cursor:pointer;white-space:nowrap;transition:all 0.2s;" onmouseover="this.style.borderColor='var(--accent)';this.style.color='var(--accent)'" onmouseout="this.style.borderColor='var(--border)';this.style.color='var(--muted)'">Test connection</button>
-  </div>
-</div>
-<main>
-  <div class="left">
-    <div>
-      <span class="slabel">01 — Input Method</span>
-      <div class="mode-tabs">
-        <button class="mode-tab active" id="tabUpload">📱 Upload & Scan</button>
-        <button class="mode-tab" id="tabPaste">✦ Paste from Claude</button>
-      </div>
+<main id="main"></main>
+<nav class="tabs" id="nav" hidden><a href="#mine">Mine</a><a href="#shared">Shared</a><a href="#report">Report</a><a href="#scan">Scan</a></nav>
+<dialog class="sheet" id="sheet"></dialog>
+<script type="module">
+import { settle } from './split.js';
+// ?demo swaps in an in-memory fake backend with sample data, for previewing the design. Nothing is saved.
+const DEMO = new URLSearchParams(location.search).has('demo');
+const { createClient } = await import(DEMO ? './demo-supabase.js' : 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm');
 
-      <!-- UPLOAD PANEL -->
-      <div id="uploadPanel">
-        <!-- hidden file input lives outside the dropzone so click is reliable -->
-        <input type="file" id="fileInp" accept="image/*" style="display:none" />
-        <div class="dropzone" id="dropzone">
-          <span class="di">📱</span>
-          <p><strong>Drop screenshot here</strong><br/>or <span style="color:var(--accent);text-decoration:underline;cursor:pointer">click to browse</span><br/><span style="color:var(--muted2);font-size:0.67rem">Bank app · Payment app · Receipt</span></p>
-        </div>
-        <div class="preview" id="previewWrap" style="display:none">
-          <img id="previewImg" src="" alt="" />
-          <button class="preview-rm" id="btnRemove">✕</button>
-        </div>
-      </div>
+// Supabase → Project Settings → API. This key is meant to be public; the RLS rules in schema.sql protect the data.
+const SUPABASE_URL = 'https://eozamzqennvooguzpvbw.supabase.co';
+const SUPABASE_KEY = 'sb_publishable_wB4u3PScA3HHEBqXmmDEZA_zP9juifK';
+const CURRENCY = 'HKD';
+const GEMINI_MODELS = ['gemini-2.5-flash', 'gemini-2.5-flash-lite'];  // tried in order when one is overloaded
+const ICON = { Bills: '🏠', Subscriptions: '📺', Entertainment: '🎬', 'Food & Drink': '🍜', Groceries: '🛒', 'Health & Wellbeing': '💊',
+  Savings: '🏦', Shopping: '🛍️', Transport: '🚌', Travel: '✈️', Business: '💼', Gifts: '🎁', Income: '💰', Settlement: '🤝' };
+const SETTLE = 'Settlement';
+const CATS = Object.keys(ICON).filter(c => c !== SETTLE);
+const PAGE = 1000;  // Supabase's default max rows per request
 
-      <!-- PASTE PANEL -->
-      <div class="paste-panel" id="pastePanel">
-        <div class="paste-hint">
-          <strong>✦ How to use Claude vision</strong>
-          1. Upload your screenshot <strong>in this Claude chat</strong><br/>
-          2. Ask: <code>"extract transactions as JSON"</code><br/>
-          3. Copy the JSON array Claude returns<br/>
-          4. Paste it below and click Load
-        </div>
-        <textarea class="paste-box" id="pasteBox" placeholder='Paste Claude JSON output here...&#10;&#10;Example:&#10;[{"description":"KMB / LWB","amount":11.5,"type":"expense","category":"Transport","date":"2026-04-13","datetime":"2026-04-13T08:44:00"}]'></textarea>
-        <button class="btn-paste-load" id="btnPasteLoad">Load Transactions →</button>
-        <div class="errmsg" id="pasteErr"></div>
-      </div>
-    </div>
-
-    <div>
-      <span class="slabel">02 — Transaction Date Range</span>
-      <div class="date-row">
-        <input type="date" id="dateFrom" />
-        <input type="date" id="dateTo" />
-      </div>
-      <div style="font-size:0.62rem;color:var(--muted);margin-top:0.4rem">Used to fetch existing entries for duplicate check</div>
-    </div>
-    <div style="font-size:0.6rem;color:var(--muted2);line-height:1.8;padding:0.6rem 0.75rem;background:var(--surface);border-radius:5px;border:1px solid var(--border);">
-      <strong style="color:var(--muted);display:block;margin-bottom:0.2rem;">⚠ Ollama + HTTPS note</strong>
-      GitHub Pages is HTTPS. Browsers block calls to <code style="color:var(--accent)">http://localhost</code> from HTTPS pages.<br/>
-      Fix: start Ollama with <code style="color:var(--accent)">OLLAMA_ORIGINS=https://yourusername.github.io ollama serve</code><br/>
-      Or run the app locally via <code style="color:var(--accent)">python3 -m http.server</code> for Ollama to work.
-    </div>
-    <div id="scanControls">
-      <div class="scan-wrap">
-        <button class="btn-scan" id="btnScan" disabled>
-          <span id="btnScanLabel">Scan with Gemini</span><span>→</span>
-        </button>
-        <button class="btn-scan-toggle" id="btnScanToggle" title="Switch scan engine">
-          <span id="btnScanToggleIcon">🤖</span>
-        </button>
-      </div>
-      <div class="scan-mode-tip" id="scanModeTip">Using Gemini (cloud) · click 🤖 to switch</div>
-    </div>
-    <button id="btnRestore" style="display:none;padding:0.45rem 1rem;background:transparent;border:1px solid var(--border);color:var(--muted);border-radius:5px;font-family:'DM Mono',monospace;font-size:0.7rem;cursor:pointer;transition:border-color 0.2s,color 0.2s;" onmouseover="this.style.borderColor='var(--yellow)';this.style.color='var(--yellow)'" onmouseout="this.style.borderColor='var(--border)';this.style.color='var(--muted)'">↩ restore last scan</button>
-    <div class="progress" id="progress">
-      <div class="prog-track"><div class="prog-fill"></div></div>
-      <span class="prog-txt" id="progTxt">Analysing screenshot...</span>
-    </div>
-    <div class="errmsg" id="errmsg"></div>
-    <div class="hint">
-      <strong>Setup Guide</strong>
-      1. Free Gemini key → <a href="https://aistudio.google.com" target="_blank">aistudio.google.com</a><br/>
-      2. OAuth Client ID → <a href="https://console.cloud.google.com" target="_blank">console.cloud.google.com</a><br/>
-      &nbsp;&nbsp;Enable: Sheets API + Drive API<br/>
-      &nbsp;&nbsp;Type: Web app · add your GitHub Pages origin<br/>
-      3. Sheet ID from your spreadsheet URL
-    </div>
-  </div>
-  <div class="right">
-    <div class="empty" id="emptyState">
-      <span class="ico">🧾</span>
-      <span>Scan a screenshot to extract transactions<br/>Duplicates will be flagged automatically</span>
-    </div>
-    <div id="results" style="display:none">
-      <div class="dup-banner" id="dupBanner">
-        <strong>⚠ Possible duplicates detected</strong>
-        <span id="dupBannerText"></span>
-      </div>
-      <div class="action-row">
-        <button class="btn-push" id="btnPush" disabled>↑ Push to Sheets</button>
-        <button class="btn-csv" id="btnCsv">⬇ CSV</button>
-        <span class="push-count" id="pushCount"></span>
-      </div>
-      <div class="tx-list" id="txList"></div>
-      <div class="summary">
-        <h3>New Transactions Summary</h3>
-        <div class="sum-grid" id="sumGrid"></div>
-      </div>
-    </div>
-  </div>
-</main>
-<footer>
-  <span>Settings saved to browser · <a href="#" id="clearStorage" style="color:var(--muted);text-decoration:underline">clear saved keys</a></span>
-  <span id="footerInfo"></span>
-</footer>
-<div class="toast" id="toast"></div>
-<script>
-const CATS=['Bills','Subscriptions','Entertainment','Food & Drink','Groceries','Health & Wellbeing','Savings','Shopping','Transport','Travel','Business','Gifts','Income'];
-const CAT_ICON={Bills:'🏠',Subscriptions:'📺',Entertainment:'🎬','Food & Drink':'🍜',Groceries:'🛒','Health & Wellbeing':'💊',Savings:'🏦',Shopping:'🛍️',Transport:'🚌',Travel:'✈️',Business:'💼',Gifts:'🎁',Income:'💰'};
-let imgB64=null,imgMime='image/jpeg',scanned=[],existingRows=[],accessToken=null,tokenClient=null,scanMode='gemini';
-const $=id=>document.getElementById(id);
-const cfgGemini=$('cfgGemini'),cfgClient=$('cfgClient'),cfgSheet=$('cfgSheet'),btnConnect=$('btnConnect'),btnScan=$('btnScan');
-const dropzone=$('dropzone'),fileInp=$('fileInp'),previewWrap=$('previewWrap'),previewImg=$('previewImg'),btnRemove=$('btnRemove');
-const dateFrom=$('dateFrom'),dateTo=$('dateTo'),progress=$('progress'),progTxt=$('progTxt'),errmsg=$('errmsg');
-const emptyState=$('emptyState'),results=$('results'),dupBanner=$('dupBanner'),dupBannerText=$('dupBannerText');
-const btnPush=$('btnPush'),btnCsv=$('btnCsv'),pushCount=$('pushCount'),txList=$('txList'),sumGrid=$('sumGrid');
-(function(){const n=new Date(),y=n.getFullYear(),m=String(n.getMonth()+1).padStart(2,'0');dateFrom.value=`${y}-${m}-01`;const l=new Date(y,n.getMonth()+1,0).getDate();dateTo.value=`${y}-${m}-${String(l).padStart(2,'0')}`;})();
-// localStorage persistence
-const STORAGE_KEYS={gemini:'expense_gemini',client:'expense_client',sheet:'expense_sheet',ollama:'expense_ollama'};
-(function loadSaved(){try{const g=localStorage.getItem(STORAGE_KEYS.gemini),c=localStorage.getItem(STORAGE_KEYS.client),s=localStorage.getItem(STORAGE_KEYS.sheet),o=localStorage.getItem(STORAGE_KEYS.ollama);if(g)cfgGemini.value=g;if(c)cfgClient.value=c;if(s)cfgSheet.value=s;if(o&&document.getElementById('cfgOllama'))document.getElementById('cfgOllama').value=o;if(g||c||s){onConfig();}}catch(e){}})();
-[cfgGemini,cfgClient,cfgSheet].forEach(el=>el.addEventListener('input',onConfig));
-function onConfig(){
-  $('pillGemini').className='pill'+(cfgGemini.value.startsWith('AIza')?' ok':'');
-  btnConnect.disabled=!(cfgClient.value.includes('.apps.')&&cfgSheet.value.trim().length>10);
-  updateScanBtn();
-  if(cfgSheet.value.trim())$('footerInfo').textContent='sheet: '+cfgSheet.value.trim().slice(0,22)+'…';
-  try{
-    if(cfgGemini.value)localStorage.setItem(STORAGE_KEYS.gemini,cfgGemini.value);
-    if(cfgClient.value)localStorage.setItem(STORAGE_KEYS.client,cfgClient.value);
-    if(cfgSheet.value)localStorage.setItem(STORAGE_KEYS.sheet,cfgSheet.value);
-    const ollamaEl=document.getElementById('cfgOllama');
-    if(ollamaEl&&ollamaEl.value)localStorage.setItem(STORAGE_KEYS.ollama,ollamaEl.value);
-  }catch(e){}
-}
-function updateScanBtn(){
-  const ollamaEl=document.getElementById('cfgOllama');
-  const ollamaReady=ollamaEl&&ollamaEl.value.trim().length>0;
-  const geminiReady=cfgGemini.value.startsWith('AIza');
-  if(scanMode==='ollama'){
-    btnScan.disabled=!(imgB64&&ollamaReady);
-  } else {
-    btnScan.disabled=!(imgB64&&geminiReady);
-  }
-}
-btnConnect.addEventListener('click',()=>{if(accessToken){revokeAuth();return;}if(!window.google){toast('Google API not loaded yet','err');return;}tokenClient=google.accounts.oauth2.initTokenClient({client_id:cfgClient.value.trim(),scope:'https://www.googleapis.com/auth/spreadsheets',callback:r=>{if(r.error){toast('Auth error: '+r.error,'err');return;}accessToken=r.access_token;$('pillDrive').className='pill ok';btnConnect.textContent='✓ Connected';btnConnect.className='btn-connect connected';btnPush.disabled=false;toast('Connected to Google Sheets!','ok');}});tokenClient.requestAccessToken({prompt:'consent'});});
-function revokeAuth(){if(accessToken)google.accounts.oauth2.revoke(accessToken);accessToken=null;$('pillDrive').className='pill';btnConnect.textContent='Connect Drive';btnConnect.className='btn-connect';btnPush.disabled=true;}
-fileInp.addEventListener('change',e=>loadFile(e.target.files[0]));
-// Explicit click → open file picker (works on all browsers including mobile)
-dropzone.addEventListener('click',()=>fileInp.click());
-dropzone.addEventListener('dragover',e=>{e.preventDefault();dropzone.classList.add('over');});
-dropzone.addEventListener('dragleave',()=>dropzone.classList.remove('over'));
-dropzone.addEventListener('drop',e=>{e.preventDefault();dropzone.classList.remove('over');loadFile(e.dataTransfer.files[0]);});
-btnRemove.addEventListener('click',()=>{imgB64=null;previewWrap.style.display='none';dropzone.style.display='';fileInp.value='';updateScanBtn();});
-function loadFile(f){if(!f?.type.startsWith('image/'))return;imgMime=f.type;const r=new FileReader();r.onload=e=>{imgB64=e.target.result.split(',')[1];previewImg.src=e.target.result;previewWrap.style.display='block';dropzone.style.display='none';errmsg.classList.remove('on');updateScanBtn();};r.readAsDataURL(f);}
-btnScan.addEventListener('click',doScan);
-
-// ── MODEL FALLBACK CHAIN ──────────────────────────────────────
-const GEMINI_MODELS=[
-  'gemini-2.5-flash',
-  'gemini-2.5-flash-lite-preview-06-17',
-  'gemini-2.0-flash-001'
-];
-
-// ── OLLAMA CALLER ─────────────────────────────────────────────
-async function callOllama(imageB64, prompt){
-  const ollamaEl = document.getElementById('cfgOllama');
-  const base = (ollamaEl?.value||'').trim().replace(/\/+$/,'');
-  if(!base) throw new Error('No Ollama URL configured');
-
-  progTxt.textContent='Trying Ollama llama3.2-vision (local)...';
-  console.log('[Ollama] calling', base);
-
-  const resp = await fetch(`${base}/api/generate`, {
-    method:'POST',
-    headers:{'Content-Type':'application/json'},
-    body: JSON.stringify({
-      model: 'llama3.2-vision',
-      prompt: prompt,
-      images: [imageB64],   // Ollama vision: base64 array
-      stream: false,
-      options:{ temperature:0.1, num_predict:8192 }
-    })
-  });
-
-  if(!resp.ok){
-    const txt = await resp.text();
-    throw new Error(`Ollama HTTP ${resp.status}: ${txt.slice(0,100)}`);
-  }
-  const data = await resp.json();
-  const raw = data.response||'';
-  if(!raw) throw new Error('Ollama returned empty response');
-  console.log('[Ollama raw response]', raw);
-  return { raw, model:'ollama/llama3.2-vision' };
-}
-
-async function testOllamaConnection(){
-  const ollamaEl = document.getElementById('cfgOllama');
-  const base = (ollamaEl?.value||'').trim().replace(/\/+$/,'');
-  if(!base){ toast('Enter an Ollama URL first','warn'); return; }
-  const btn = document.getElementById('btnTestOllama');
-  btn.textContent='Testing...';
-  try{
-    const resp = await fetch(`${base}/api/tags`,{signal:AbortSignal.timeout(5000)});
-    if(!resp.ok) throw new Error('HTTP '+resp.status);
-    const data = await resp.json();
-    const models = (data.models||[]).map(m=>m.name);
-    const hasGemma = models.some(m=>m.includes('gemma3'));
-    if(hasGemma){
-      $('pillOllama').className='pill ok';
-      toast('Ollama connected — llama3.2-vision ready ✓','ok');
-    } else {
-      $('pillOllama').className='pill';
-      toast('Ollama connected but llama3.2-vision not found. Run: ollama pull llama3.2-vision','warn');
-    }
-    localStorage.setItem(STORAGE_KEYS.ollama, base);
-  }catch(e){
-    $('pillOllama').className='pill';
-    toast('Ollama not reachable: '+e.message,'err');
-  } finally { btn.textContent='Test connection'; }
-}
-
-// ── TRUNCATED JSON REPAIR ────────────────────────────────────
-function repairTruncatedJSON(raw){
-  try{
-    // Strip fences
-    let s=raw.replace(/```json\s*/gi,'').replace(/```\s*/g,'').trim();
-    const start=s.indexOf('[');
-    if(start===-1) return null;
-    s=s.slice(start);
-
-    // Count open/close braces to find where it cut off
-    let depth=0, lastCompleteObj=-1;
-    for(let i=0;i<s.length;i++){
-      if(s[i]==='{') depth++;
-      if(s[i]==='}'){
-        depth--;
-        if(depth===0) lastCompleteObj=i; // end of a complete top-level object
-      }
-    }
-
-    if(lastCompleteObj===-1) return null;
-
-    // Slice to last complete object and close the array
-    const repaired=s.slice(0,lastCompleteObj+1)+']';
-    JSON.parse(repaired); // validate
-    console.log('[repair] salvaged truncated response, closed array after last complete object');
-    return repaired;
-  }catch(e){
-    console.warn('[repair] could not repair truncated JSON:',e.message);
-    return null;
-  }
-}
-
-// ── ROBUST JSON EXTRACTOR ─────────────────────────────────────
-function extractJSON(raw){
-  // always log raw for debugging
-  console.log('[Gemini raw response]', raw);
-
-  // 1. strip markdown fences and common wrappers
-  let s = raw
-    .replace(/```json\s*/gi, '')
-    .replace(/```\s*/g, '')
-    .trim();
-
-  // 2. if model returned an explanation instead of JSON, try to pull out any embedded array
-  // handles cases like: "Here are the transactions: [...]" or "I found: [...]"
-  const start = s.indexOf('[');
-  const end   = s.lastIndexOf(']');
-
-  if(start === -1 || end === -1 || end <= start){
-    // 3. last resort: model may have returned a single object {} instead of array
-    const objStart = s.indexOf('{'), objEnd = s.lastIndexOf('}');
-    if(objStart !== -1 && objEnd > objStart){
-      const obj = JSON.parse(s.slice(objStart, objEnd+1));
-      return [obj]; // wrap single object in array
-    }
-    // Show the actual model response in the error so user can see what happened
-    const preview = s.slice(0,200).replace(/\n/g,' ');
-    throw new Error('Model did not return JSON. Response was: "' + preview + '"');
-  }
-
-  s = s.slice(start, end+1);
-
-  // 4. fix common model JSON mistakes
-  s = s
-    .replace(/,\s*([}\]])/g, '$1')                    // trailing commas
-    .replace(/([{,]\s*)'([^']+)'\s*:/g, '$1"$2":')   // single-quoted keys
-    .replace(/:\s*'([^']*?)'/g, ':"$1"')               // single-quoted string values
-    .replace(/:\s*True\b/g, ':true')                  // Python-style booleans
-    .replace(/:\s*False\b/g, ':false')
-    .replace(/:\s*None\b/g, ':null')
-    .replace(/([{,]\s*)(\w+)\s*:/g, '$1"$2":');     // unquoted keys
-
-  try{
-    return JSON.parse(s);
-  } catch(parseErr){
-    // 5. try stripping any non-JSON suffix after the last valid ]
-    const clean = s.replace(/\].*$/s, ']');
-    try { return JSON.parse(clean); } catch(_){}
-    const preview = s.slice(0,200).replace(/\n/g,' ');
-    throw new Error('JSON parse failed: ' + parseErr.message + ' — Response: "' + preview + '"');
-  }
-}
-
-// ── GEMINI CALL WITH RETRY + FALLBACK ────────────────────────
-async function callGeminiWithFallback(prompt, imageB64, imageMime){
-  const RETRIES=3;
-  let lastErr;
-  for(const model of GEMINI_MODELS){
-    for(let attempt=1;attempt<=RETRIES;attempt++){
-      try{
-        progTxt.textContent=`Trying ${model} (attempt ${attempt}/${RETRIES})...`;
-        const resp=await fetch(
-          `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${cfgGemini.value.trim()}`,
-          {method:'POST',headers:{'Content-Type':'application/json'},
-           body:JSON.stringify({
-             contents:[{parts:[{text:prompt},{inline_data:{mime_type:imageMime,data:imageB64}}]}],
-             generationConfig:{temperature:0.1,maxOutputTokens:8192}
-           })}
-        );
-        if(!resp.ok){
-          const e=await resp.json();
-          const msg=e.error?.message||`HTTP ${resp.status}`;
-          // retryable: 429, 503, overloaded
-          const retryable=resp.status===429||resp.status===503||msg.toLowerCase().includes('overload')||msg.toLowerCase().includes('demand')||msg.toLowerCase().includes('quota');
-          if(retryable&&attempt<RETRIES){
-            const wait=attempt*3000;
-            progTxt.textContent=`${model} busy, retrying in ${wait/1000}s...`;
-            await new Promise(r=>setTimeout(r,wait));
-            continue;
-          }
-          // quota exhausted on this model — try next model
-          if(retryable){lastErr=new Error(`${model}: ${msg}`);break;}
-          throw new Error(msg);
-        }
-        const data=await resp.json();
-        const candidate=data.candidates?.[0];
-        const raw=candidate?.content?.parts?.[0]?.text||'';
-        if(!raw) throw new Error('Empty response from model');
-
-        // check if response was cut short
-        const finishReason=candidate?.finishReason||'';
-        if(finishReason==='MAX_TOKENS'){
-          // response truncated — try to salvage by closing the JSON array
-          console.warn('[Gemini] response truncated (MAX_TOKENS), attempting to repair...');
-          const repaired=repairTruncatedJSON(raw);
-          if(repaired) return {raw:repaired, model, truncated:true};
-          throw new Error('Response was cut short and could not be repaired. Try a screenshot with fewer transactions.');
-        }
-        return {raw, model};
-      }catch(err){
-        if(attempt<RETRIES&&(err.message.includes('demand')||err.message.includes('overload')||err.message.includes('quota'))){
-          const wait=attempt*3000;
-          progTxt.textContent=`${model} busy, retrying in ${wait/1000}s...`;
-          await new Promise(r=>setTimeout(r,wait));
-          lastErr=err;
-        } else {
-          lastErr=err;
-          break; // try next model
-        }
-      }
-    }
-  }
-  // ── ALL GEMINI MODELS FAILED — try Ollama if configured ──
-  const ollamaEl = document.getElementById('cfgOllama');
-  if(ollamaEl?.value.trim()){
-    try{
-      return await callOllama(imageB64, prompt);
-    }catch(ollamaErr){
-      throw new Error('All Gemini models failed. Ollama also failed: '+ollamaErr.message);
-    }
-  }
-  throw lastErr||new Error('All Gemini models failed. Configure Ollama URL as a local fallback.');
-}
-
-// ── SCAN RESULT CACHE ─────────────────────────────────────────
-const SCAN_CACHE_KEY='expense_last_scan';
-function saveScanCache(data){try{localStorage.setItem(SCAN_CACHE_KEY,JSON.stringify({ts:Date.now(),data}));}catch(e){}}
-function loadScanCache(){try{const c=JSON.parse(localStorage.getItem(SCAN_CACHE_KEY)||'null');if(c&&Date.now()-c.ts<3600000)return c.data;}catch(e){}return null;}
-function clearScanCache(){try{localStorage.removeItem(SCAN_CACHE_KEY);}catch(e){}}
-
-// ── RAW SCAN BACKUP TO SHEETS ────────────────────────────────
-// ── SHEET COLOR CODING ───────────────────────────────────────
-const SHEET_COLORS={
-  pushed:     {red:0.851,green:0.918,blue:0.827},  // #d9ead3 green
-  pending:    {red:0.988,green:0.898,blue:0.804},  // #fce5cd orange
-  'skipped-dup':{red:0.957,green:0.800,blue:0.800} // #f4cccc red
+const sb = createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { flowType: 'implicit' } });
+const $ = id => document.getElementById(id);
+// Builds DOM nodes; strings become text nodes, so scanned/pasted text can never inject HTML.
+const h = (tag, props = {}, ...kids) => {
+  const el = Object.assign(document.createElement(tag), props);
+  el.append(...kids.flat(Infinity).filter(k => k != null && k !== false));
+  return el;
 };
-
-// Cache numeric sheet IDs to avoid repeated metadata API calls
-const _sheetIdCache={};
-async function getNumericSheetId(sheetId, sheetName){
-  const cacheKey=sheetId+'::'+sheetName.toLowerCase();
-  if(_sheetIdCache[cacheKey]!==undefined) return _sheetIdCache[cacheKey];
-  try{
-    const meta=await fetch(
-      `https://sheets.googleapis.com/v4/spreadsheets/${sheetId}?fields=sheets.properties`,
-      {headers:{Authorization:`Bearer ${accessToken}`}}
-    );
-    const metaData=await meta.json();
-    const sheet=(metaData.sheets||[]).find(s=>s.properties.title.toLowerCase()===sheetName.toLowerCase());
-    const id=sheet ? sheet.properties.sheetId : null;
-    _sheetIdCache[cacheKey]=id;
-    return id;
-  }catch(e){ console.warn('Could not get numeric sheetId:',e.message); return null; }
+const show = (...kids) => $('main').replaceChildren(h('div', {}, kids));
+const select = (opts, value, onchange) => {
+  const s = h('select', { onchange: onchange && (e => onchange(e.target.value)) },
+    opts.map(o => { const [v, t] = Array.isArray(o) ? o : [o, o]; return h('option', { value: v }, t); }));
+  s.value = value;
+  return s;
+};
+let uid = 0;
+// Radio buttons drawn as a pill switch; .val() reads the choice.
+const pills = (opts, value, label) => {
+  const name = 'g' + uid++;
+  const el = h('div', { className: 'seg', role: 'radiogroup', ariaLabel: label },
+    opts.map(([v, text]) => h('label', {}, h('input', { type: 'radio', name, value: v, checked: v === value }), h('span', {}, text))));
+  el.val = () => el.querySelector('input:checked').value;
+  return el;
+};
+const field = (label, el) => h('label', { className: 'f' }, h('span', {}, label), el);
+const group = (label, el) => h('div', { className: 'f' }, h('span', {}, label), el);
+const money = new Intl.NumberFormat(undefined, { style: 'currency', currency: CURRENCY });
+const fmt = c => money.format(c / 100);
+const compact = new Intl.NumberFormat(undefined, { notation: 'compact', maximumFractionDigits: 1 });
+const short = v => v < 1000 ? String(Math.round(v)) : compact.format(v);  // 643, 1.3K, 25K: fits a calendar chip
+const toCents = v => Math.round(parseFloat(v) * 100);
+const today = () => new Date().toLocaleDateString('en-CA');  // local YYYY-MM-DD (toISOString would be UTC)
+const shiftMonth = (m, d) => { const [y, mo] = m.split('-').map(Number); const t = new Date(y, mo - 1 + d, 1);
+  return `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}`; };
+const nextMonth = m => shiftMonth(m, 1) + '-01';
+const monthName = m => new Date(m + '-01T00:00').toLocaleDateString(undefined, { month: 'long' });
+const dayName = d => new Date(d + 'T00:00').toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' });
+const sum = (rows, kind) => rows.filter(r => r.kind === kind).reduce((s, r) => s + r.amount_cents, 0);
+const must = ({ data, error }) => { if (error) throw error; return data; };
+// The last few app errors, attached to problem reports.
+const recentErrors = [];
+const noteError = msg => { recentErrors.push(`${new Date().toLocaleTimeString()} ${msg}`); recentErrors.splice(0, recentErrors.length - 5); };
+addEventListener('error', e => noteError(e.message));
+addEventListener('unhandledrejection', e => noteError(String(e.reason?.message ?? e.reason)));
+const safe = fn => async (...args) => {
+  try { await fn(...args); } catch (err) {
+    noteError(err.message);
+    if (me && confirm(`${err.message}\n\nReport this problem?`)) reportProblem(`This error came up: ${err.message}\n\nWhat I was doing: `);
+  }
+};
+async function fetchAll(build) {
+  const out = [];
+  for (let i = 0; ; i += PAGE) {
+    const page = must(await build().range(i, i + PAGE - 1));
+    out.push(...page);
+    if (page.length < PAGE) return out;
+  }
 }
 
-async function colorSheetRows(sheetId, sheetName, rowIndices, status){
-  if(!rowIndices.length) return;
-  const color = SHEET_COLORS[status];
-  if(!color) return;
-  const numericSheetId = await getNumericSheetId(sheetId, sheetName);
-  if(numericSheetId===null) return;
+let me, people = [];
+const personOf = id => people.find(p => p.id === id);
+const name = id => personOf(id)?.name ?? '?';
+const partner = () => people.find(p => p.id !== me.id);
+// Each person keeps one colour everywhere: the first is pink, the second teal.
+const tone = id => people.findIndex(p => p.id === id) === 1 ? 'b' : 'a';
+const avatar = (id, size = '') => personOf(id)?.avatar
+  ? h('img', { className: `av p-${tone(id)} ${size}`, src: personOf(id).avatar, alt: '' })
+  : h('span', { className: `av p-${tone(id)} ${size}`, ariaHidden: 'true' }, (name(id)[0] ?? '?').toUpperCase());
+// Colours each person can pick; all are dark enough for the ink initial on top.
+const PALETTE = ['#FF5D8F', '#00A19A', '#FF8A3D', '#4C8DFF', '#2FB36A', '#9B6BFF', '#E8484A'];
+const colorOf = id => personOf(id)?.color || PALETTE[tone(id) === 'b' ? 1 : 0];
+function applyPeople() {
+  const root = document.documentElement.style;  // on <html>, so the tints in :root pick the colours up
+  people.forEach(p => root.setProperty('--' + tone(p.id), colorOf(p.id)));
+  root.setProperty('--me', `var(--${tone(me.id)})`);
+  root.setProperty('--me-tint', `var(--${tone(me.id)}-tint)`);
+  $('out').replaceChildren(avatar(me.id));
+  $('out').ariaLabel = $('out').title = `${name(me.id)}: change your name, colour or photo`;
+}
 
-  const requests = rowIndices.map(rowIdx=>({
-    repeatCell:{
-      range:{
-        sheetId: numericSheetId,
-        startRowIndex: rowIdx,
-        endRowIndex: rowIdx+1,
-        startColumnIndex: 0,
-        endColumnIndex: 26
-      },
-      cell:{ userEnteredFormat:{ backgroundColor: color } },
-      fields:'userEnteredFormat.backgroundColor'
-    }
+// ── sign in ─────────────────────────────────────────────────
+function loginView() {
+  const email = h('input', { type: 'email', required: true, autocomplete: 'email', placeholder: 'you@example.com' });
+  const msg = h('p', { className: 's' });
+  show(h('section', { className: 'login' },
+    h('h1', {}, 'Spending for two'),
+    h('p', { className: 's' }, 'Sign in with the email address you were invited with.'),
+    h('form', { onsubmit: async e => {
+      e.preventDefault();
+      const { error } = await sb.auth.signInWithOtp({ email: email.value,
+        options: { shouldCreateUser: false, emailRedirectTo: location.origin + location.pathname } });
+      msg.textContent = error ? error.message : `Sign-in link sent to ${email.value}. Open it on this device.`;
+    } }, field('Email', email), h('button', { className: 'btn pri' }, 'Email me a sign-in link')), msg));
+}
+
+async function start(user) {
+  me = user;
+  must(await sb.from('people').upsert({ id: me.id, name: me.email.split('@')[0] }, { onConflict: 'id', ignoreDuplicates: true }));
+  await loadPeople();
+  $('nav').hidden = $('out').hidden = false;
+  route();
+}
+
+// Sorted by id, not name, so renaming never swaps who is the first and second person.
+async function loadPeople() {
+  people = must(await sb.from('people').select('id,name,color,avatar').order('id'));
+  applyPeople();
+}
+
+// ── your profile: name, colour, photo, sign out ─────────────
+async function squarePhoto(file, size = 160) {
+  const img = await createImageBitmap(file);
+  const side = Math.min(img.width, img.height), c = h('canvas', { width: size, height: size });
+  c.getContext('2d').drawImage(img, (img.width - side) / 2, (img.height - side) / 2, side, side, 0, 0, size, size);
+  return c.toDataURL('image/jpeg', 0.85);  // about 10 KB, stored on your row in people
+}
+
+function openProfile() {
+  const dlg = $('sheet'), mine = personOf(me.id), other = partner();
+  const taken = other && colorOf(other.id);
+  let photo = mine.avatar ?? null;
+  const nameIn = h('input', { value: mine.name, required: true, maxLength: 40, autocomplete: 'nickname' });
+  const colors = h('div', { className: 'swatches', role: 'radiogroup', ariaLabel: 'Your colour' },
+    PALETTE.map(c => h('label', { title: c === taken ? `${other.name}'s colour` : '' },
+      h('input', { type: 'radio', name: 'color', value: c, checked: c === colorOf(me.id), disabled: c === taken, ariaLabel: c }),
+      h('span', { style: `background:${c}` }))));
+  const color = () => colors.querySelector('input:checked')?.value ?? colorOf(me.id);
+  const preview = h('span');
+  const removeBtn = h('button', { type: 'button', className: 'btn quiet', onclick: () => { photo = null; draw(); } }, 'Remove');
+  const pickText = h('span');
+  const draw = () => {
+    const initial = (nameIn.value.trim()[0] ?? '?').toUpperCase();
+    preview.replaceChildren(photo
+      ? h('img', { className: 'av lg', src: photo, alt: 'Your photo', style: `box-shadow:0 0 0 3px ${color()}` })
+      : h('span', { className: 'av lg', style: `background:${color()}`, ariaHidden: 'true' }, initial));
+    removeBtn.hidden = !photo;
+    pickText.textContent = photo ? 'Change photo' : 'Add a photo';
+  };
+  const file = h('input', { type: 'file', accept: 'image/*', className: 'vh' });
+  file.onchange = safe(async () => { if (file.files[0]) { photo = await squarePhoto(file.files[0]); draw(); } });
+  colors.onchange = nameIn.oninput = draw;
+  draw();
+
+  dlg.replaceChildren(h('form', {
+    onsubmit: safe(async e => {
+      e.preventDefault();
+      must(await sb.from('people').update({ name: nameIn.value.trim(), color: color(), avatar: photo }).eq('id', me.id));
+      await loadPeople();
+      dlg.close(); route();
+    }) },
+    h('h2', {}, 'You'),
+    h('div', { className: 'photo' }, preview,
+      h('label', { className: 'btn' }, file, pickText), removeBtn),
+    field('Name', nameIn),
+    group('Your colour', h('div', {}, colors,
+      taken && h('span', { className: 's' }, `${other.name} has the faded one.`))),
+    h('button', { type: 'button', className: 'btn quiet', onclick: () => reportProblem() }, '🐞 Report a problem'),
+    h('div', { className: 'actions' },
+      h('button', { type: 'button', className: 'btn danger', onclick: () => DEMO ? alert('Demo mode: there is no account to sign out of.')
+        : confirm('Sign out?') && sb.auth.signOut() }, 'Sign out'),
+      h('button', { type: 'button', className: 'btn', onclick: () => dlg.close() }, 'Cancel'),
+      h('button', { className: 'btn pri' }, 'Save'))));
+  dlg.showModal();
+}
+
+// ── routing ─────────────────────────────────────────────────
+const VIEWS = { mine: () => entriesView(false), shared: () => entriesView(true), report: reportView, scan: scanView, issues: issuesView };
+let lastPage = 'mine';  // the page a problem report is about
+function route() {
+  if (!me) return;
+  const v = location.hash.slice(1) in VIEWS ? location.hash.slice(1) : 'mine';
+  if (v !== 'issues') lastPage = v;
+  document.querySelectorAll('.tabs a').forEach(a => a.classList.toggle('on', a.hash === '#' + v));
+  $('monthBox').hidden = v === 'scan' || v === 'issues';
+  VIEWS[v]().catch(err => {
+    noteError(err.message);
+    show(h('p', { className: 'msg err' }, 'Could not load: ' + err.message),
+      h('button', { className: 'btn', onclick: () => reportProblem(`The ${v} page showed: Could not load: ${err.message}`) }, 'Report this problem'));
+  });
+}
+
+// ── one entry row ───────────────────────────────────────────
+function itemRow(r, onclick, sub, extra) {
+  return h(onclick ? 'button' : 'div', { className: 'item', ...(onclick && { type: 'button', onclick }) },
+    h('span', { className: 'emo', ariaHidden: 'true' }, ICON[r.category] || '💳'),
+    h('div', {}, h('div', { className: 't' }, r.description || r.category), sub),
+    h('div', { className: 'amt ' + r.kind }, (r.kind === 'income' ? '+' : '') + fmt(r.amount_cents), extra));
+}
+const aPct = r => r.paid_by === people[0]?.id ? r.payer_pct : 100 - r.payer_pct;
+const splitBar = r => h('span', { className: 'split', role: 'img',
+  ariaLabel: people.map((p, i) => `${p.name} ${i ? 100 - aPct(r) : aPct(r)}%`).join(', ') }, h('i', { style: `width:${aPct(r)}%` }));
+
+// ── add / edit sheet ────────────────────────────────────────
+function openSheet(shared, entry, done) {
+  const dlg = $('sheet');
+  const amount = h('input', { className: 'big-amt', type: 'number', step: '0.01', min: '0.01', required: true, inputMode: 'decimal',
+    placeholder: '0.00', ariaLabel: 'Amount', value: entry ? (entry.amount_cents / 100).toFixed(2) : '' });
+  const kind = pills([['expense', 'Spent'], ['income', 'Received']], entry?.kind ?? 'expense', 'Type');
+  const cat = select((shared ? [...CATS, SETTLE] : CATS).map(c => [c, `${ICON[c]}  ${c}`]), entry?.category ?? CATS[0]);
+  const desc = h('input', { value: entry?.description ?? '', placeholder: 'What was it for?', maxLength: 200 });
+  const date = h('input', { type: 'date', required: true, value: entry?.spent_on ?? today() });
+  const paidBy = pills(people.map(p => [p.id, [avatar(p.id), p.name]]), entry?.paid_by ?? me.id, 'Paid by');
+  const pct = h('input', { type: 'range', min: 0, max: 100, step: 1, value: entry?.payer_pct ?? 50, ariaLabel: 'Share carried by the person who paid' });
+  const pctText = h('span', { className: 's' });
+  const showPct = () => {
+    const p = paidBy.val(), other = people.find(x => x.id !== p);
+    pctText.textContent = `${name(p)} covers ${pct.value}%` + (other ? `, ${other.name} ${100 - pct.value}%` : '');
+  };
+  pct.oninput = paidBy.onchange = showPct;
+  showPct();
+
+  const del = safe(async () => {
+    if (!confirm(`Delete "${entry.description || entry.category}" (${fmt(entry.amount_cents)})?`)) return;
+    must(await sb.from('entries').delete().eq('id', entry.id));
+    dlg.close(); done();
+  });
+  dlg.replaceChildren(h('form', {
+    onsubmit: safe(async e => {
+      e.preventDefault();
+      const row = { spent_on: date.value, kind: kind.val(), amount_cents: toCents(amount.value), category: cat.value,
+        description: desc.value.trim(), shared, paid_by: shared ? paidBy.val() : me.id, payer_pct: shared ? +pct.value : 50 };
+      must(entry ? await sb.from('entries').update(row).eq('id', entry.id) : await sb.from('entries').insert(row));
+      dlg.close(); done();
+    }) },
+    h('h2', {}, entry ? 'Edit entry' : shared ? `Add something you share with ${partner()?.name ?? 'your partner'}` : 'Add your own spending'),
+    amount, kind,
+    field('Category', cat), field('What for', desc), field('Date', date),
+    shared && group('Paid by', paidBy),
+    shared && group('Split', h('div', {}, pct, pctText)),
+    h('div', { className: 'actions' },
+      entry && h('button', { type: 'button', className: 'btn danger', onclick: del }, 'Delete'),
+      h('button', { type: 'button', className: 'btn', onclick: () => dlg.close() }, 'Cancel'),
+      h('button', { className: 'btn pri' }, entry ? 'Save' : 'Add'))));
+  dlg.showModal();
+  if (!entry) amount.focus();
+}
+
+// ── mine / shared lists ─────────────────────────────────────
+async function entriesView(shared) {
+  const m = $('month').value;
+  let q = sb.from('entries').select('*').gte('spent_on', m + '-01').lt('spent_on', nextMonth(m))
+    .order('spent_on', { ascending: false }).order('id', { ascending: false });
+  q = shared ? q.eq('shared', true) : q.eq('shared', false).eq('owner', me.id);
+  const rows = must(await q);
+  const reload = () => entriesView(shared);
+  const days = {};
+  rows.forEach(r => (days[r.spent_on] ||= []).push(r));
+  const income = sum(rows, 'income');
+
+  show(
+    h('h1', { className: 'page-title' }, shared ? `Shared with ${partner()?.name ?? 'your partner'}` : 'Just yours, only you see these'),
+    rows.length ? [
+      h('div', { className: 'sum' },
+        h('div', {}, h('div', { className: 'big' }, fmt(sum(rows, 'expense'))), h('div', { className: 's' }, `spent in ${monthName(m)}`)),
+        income > 0 && h('div', {}, h('div', { className: 'amt income', style: 'font-size:1.5rem' }, '+' + fmt(income)), h('div', { className: 's' }, 'received'))),
+      Object.entries(days).map(([d, list]) => [
+        h('h2', { className: 'day' }, dayName(d)),
+        h('div', { className: 'list' }, list.map(r => itemRow(r, () => openSheet(shared, r, reload),
+          h('div', { className: 's' }, shared ? `${r.category}, ${name(r.paid_by)} paid` : r.category),
+          shared && splitBar(r))))]),
+    ] : h('div', { className: 'empty' },
+      h('div', { className: 'emo', ariaHidden: 'true' }, shared ? '🧺' : '👛'),
+      h('h2', {}, `Nothing ${shared ? 'shared' : 'here'} in ${monthName(m)} yet`),
+      h('p', { className: 's' }, 'Tap + to add the first one.')),
+    h('button', { className: 'fab', ariaLabel: shared ? 'Add shared entry' : 'Add entry', onclick: () => openSheet(shared, null, reload) }, '+'));
+}
+
+// ── month calendar (in the report) ──────────────────────────
+// ponytail: weeks start on Monday; read the locale's first day if anyone asks for Sunday
+function calendar(m, all) {
+  const [y, mo] = m.split('-').map(Number);
+  const grid = h('div'), detail = h('div');
+  let picked = today();  // keeps the chosen day when shared is toggled
+  const showShared = h('input', { type: 'checkbox', checked: localStorage.getItem('cal_shared') !== 'off' });
+  showShared.onchange = () => { localStorage.setItem('cal_shared', showShared.checked ? 'on' : 'off'); draw(); };
+  const chip = r => h('span', { className: `ce ${r.shared ? 'sh' : 'mine'} ${r.kind}` },
+    h('span', { className: 'ct' }, r.description || r.category),
+    h('span', { className: 'ca' }, (r.kind === 'income' ? '+' : '') + short(r.amount_cents / 100)));
+
+  function draw() {
+    const byDay = {}, cells = {};
+    all.filter(r => showShared.checked || !r.shared).forEach(r => (byDay[r.spent_on] ||= []).push(r));
+    const pick = d => {
+      picked = d;
+      Object.values(cells).forEach(c => c.classList.toggle('sel', c === cells[d]));
+      detail.replaceChildren(...(byDay[d] ? [h('h3', { className: 'day' }, dayName(d)),
+        h('div', { className: 'list' }, byDay[d].map(r => itemRow(r, () => openSheet(r.shared, r, reportView),
+          h('div', { className: 's' }, r.shared ? `Shared, ${name(r.paid_by)} paid` : `${r.category}, just yours`))))] : []));
+    };
+    const day = n => {
+      const d = `${m}-${String(n).padStart(2, '0')}`, list = byDay[d] || [];
+      const kids = [h('span', { className: 'dn' }, n), list.slice(0, 3).map(chip), list.length > 3 && h('span', { className: 'cm' }, `+${list.length - 3}`)];
+      const cell = list.length
+        ? h('button', { type: 'button', className: 'cd', onclick: () => pick(d),
+            ariaLabel: `${dayName(d)}: ${list.length} ${list.length === 1 ? 'entry' : 'entries'}, ${fmt(sum(list, 'expense'))} spent` }, kids)
+        : h('div', { className: 'cd' }, kids);
+      if (d === today()) cell.classList.add('today');
+      if (list.length) cells[d] = cell;
+      return cell;
+    };
+    const lead = (new Date(y, mo - 1, 1).getDay() + 6) % 7;
+    grid.replaceChildren(h('div', { className: 'cal-grid' },
+      [...Array(7)].map((_, i) => h('span', { className: 'wd', ariaHidden: 'true' },
+        new Date(2024, 0, 1 + i).toLocaleDateString(undefined, { weekday: 'short' }))),  // 1 Jan 2024 was a Monday
+      [...Array(lead)].map(() => h('span')),
+      [...Array(new Date(y, mo, 0).getDate())].map((_, i) => day(i + 1))));
+    pick(picked);
+  }
+  draw();
+  return [h('div', { className: 'cal' },
+    h('div', { className: 'legend' }, h('span', {}, h('i', { className: 'mine' }), 'Yours'),
+      h('label', {}, showShared, h('i', { className: 'sh' }), 'Show shared')),
+    grid), detail];
+}
+
+// ── month-end report ────────────────────────────────────────
+async function reportView() {
+  const m = $('month').value, end = nextMonth(m);
+  if (people.length !== 2) {
+    return show(h('div', { className: 'empty' }, h('div', { className: 'emo', ariaHidden: 'true' }, '⏳'),
+      h('h2', {}, 'Waiting for your partner'), h('p', { className: 's' }, 'The report appears once both of you have signed in.')));
+  }
+  const [a, b] = people.map(p => p.id), [A, B] = people.map(p => p.name);
+  const month = must(await sb.from('entries').select('*').gte('spent_on', m + '-01').lt('spent_on', end).order('spent_on').order('id'));
+  const shared = month.filter(r => r.shared), mine = month.filter(r => !r.shared);
+  const s = settle(shared, a, b);
+  const spend = settle(shared.filter(r => r.category !== SETTLE), a, b);
+  // ponytail: running balance fetches every shared row to end of month; move to a SQL view if it gets slow
+  const bal = settle(await fetchAll(() => sb.from('entries').select('id,kind,amount_cents,paid_by,payer_pct')
+    .eq('shared', true).lt('spent_on', end).order('id')), a, b).bOwesA;
+  const owes = c => c === 0 ? 'All square' : c > 0 ? `${B} owes ${A} ${fmt(c)}` : `${A} owes ${B} ${fmt(-c)}`;
+
+  const settleUp = safe(async () => {
+    const [from, to] = bal > 0 ? [b, a] : [a, b];
+    if (!confirm(`Record that ${name(from)} paid ${name(to)} ${fmt(Math.abs(bal))} today?`)) return;
+    must(await sb.from('entries').insert({ shared: true, kind: 'expense', category: SETTLE, description: 'Settle up',
+      amount_cents: Math.abs(bal), paid_by: from, payer_pct: 0, spent_on: today() }));
+    reportView();
+  });
+
+  // The beam sinks on the side of whoever paid more this month.
+  const half = Math.max(1, Math.abs(s.aShare + s.bShare) / 2);
+  const tilt = s.bOwesA === 0 ? 0 : -Math.sign(s.bOwesA) * Math.min(14, 4 + 10 * Math.abs(s.bOwesA) / half);
+  const beam = h('div', { className: 'beam' }, avatar(a, 'lg'), avatar(b, 'lg'));
+  requestAnimationFrame(() => requestAnimationFrame(() => beam.style.setProperty('--tilt', tilt + 'deg')));
+
+  const person = (id, paid, share) => h('div', { className: 'person p-' + tone(id) },
+    h('div', { className: 'who' }, avatar(id), name(id)),
+    h('dl', {}, h('dt', {}, 'Paid'), h('dd', { className: 'amt' }, fmt(paid)), h('dt', {}, 'Share'), h('dd', { className: 'amt' }, fmt(share))));
+
+  const bars = rows => {
+    const cats = {};
+    rows.filter(r => r.kind === 'expense' && r.category !== SETTLE).forEach(r => cats[r.category] = (cats[r.category] || 0) + r.amount_cents);
+    const list = Object.entries(cats).sort((x, y) => y[1] - x[1]);
+    return list.map(([c, v]) => h('div', { className: 'bar' },
+      h('span', { ariaHidden: 'true' }, ICON[c] || '💳'),
+      h('div', {}, h('div', { className: 'bl' }, h('span', {}, c), h('span', { className: 'amt' }, fmt(v))),
+        h('div', { className: 'track' }, h('i', { style: `width:${v / list[0][1] * 100}%` })))));
+  };
+  const sharedBars = bars(shared), myBars = bars(mine);
+  const myShare = me.id === a ? spend.aShare : spend.bShare, mySpent = sum(mine, 'expense'), myIncome = sum(mine, 'income');
+  const line = (label, value, cls = '') => [h('span', { className: cls }, label), h('span', { className: 'amt ' + cls }, value)];
+
+  show(
+    h('div', { className: 'seesaw', ariaHidden: 'true' }, beam, h('div', { className: 'fulcrum' })),
+    h('h1', { className: 'verdict' }, owes(s.bOwesA)),
+    h('div', { className: 'settle' },
+      h('span', { className: 's' }, bal === s.bOwesA ? `for ${monthName(m)}` : `for ${monthName(m)}. With earlier months: ${owes(bal)}`),
+      bal !== 0 && h('button', { className: 'btn pri', onclick: settleUp }, `Settle up ${fmt(Math.abs(bal))}`)),
+    h('div', { className: 'people' }, person(a, s.aPaid, s.aShare), person(b, s.bPaid, s.bShare)),
+
+    h('h2', { className: 'sec' }, 'Month at a glance'),
+    calendar(m, month),
+
+    h('h2', { className: 'sec' }, 'Who pays what'),
+    shared.length ? h('div', { className: 'list' }, s.rows.map(r => itemRow(r, () => openSheet(true, r, reportView),
+      h('div', { className: 'chips' },
+        h('span', { className: 'chip p-a' }, `${A} ${fmt(r.aShare)}`), h('span', { className: 'chip p-b' }, `${B} ${fmt(r.bShare)}`)),
+      h('div', { className: 's' }, `${name(r.paid_by)} paid`))))
+      : h('p', { className: 's msg' }, `Nothing shared in ${monthName(m)}.`),
+
+    h('h2', { className: 'sec' }, 'Shared spending by category'),
+    h('div', { className: 'bars' }, sharedBars.length ? sharedBars : h('span', { className: 's' }, 'No shared spending yet.'),
+      h('div', { className: 'lines' }, line('Total', fmt(sum(shared.filter(r => r.category !== SETTLE), 'expense')), 'all'))),
+
+    h('h2', { className: 'sec' }, 'Your own spending'),
+    h('div', { className: 'bars' }, myBars.length ? myBars : h('span', { className: 's' }, 'No personal spending yet.'),
+      h('div', { className: 'lines' },
+        line('Your own spending', fmt(mySpent)),
+        line('Your share of shared', fmt(myShare)),
+        line('All in', fmt(mySpent + myShare), 'all'),
+        myIncome > 0 && line('Received', '+' + fmt(myIncome), 'income'))),
+    h('p', { className: 's msg' }, 'Only you see this section.'),
+    h('button', { className: 'btn quiet', onclick: safe(downloadCsv) }, 'Download all entries (CSV)'));
+}
+
+async function downloadCsv() {
+  const rows = await fetchAll(() => sb.from('entries').select('*').order('spent_on').order('id'));
+  // quote fields; prefix formula-like text so spreadsheets don't execute it
+  const cell = v => { let s = String(v ?? ''); if (/^[=+\-@]/.test(s)) s = "'" + s; return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
+  const lines = [['date', 'scope', 'owner', 'type', 'amount', 'category', 'description', 'paid_by', 'payer_pct'],
+    ...rows.map(r => [r.spent_on, r.shared ? 'shared' : 'personal', name(r.owner), r.kind, (r.amount_cents / 100).toFixed(2),
+      r.category, r.description, r.shared ? name(r.paid_by) : '', r.shared ? r.payer_pct : ''])];
+  const url = URL.createObjectURL(new Blob([lines.map(l => l.map(cell).join(',')).join('\n')], { type: 'text/csv' }));
+  h('a', { href: url, download: `spending-${today()}.csv` }).click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+// ── scan screenshot / paste JSON ────────────────────────────
+const prompt = () => `Extract every transaction visible in this banking or payment screenshot as a JSON array like
+[{"description":"Merchant","amount":12.5,"type":"expense","category":"Food & Drink","date":"YYYY-MM-DD"}].
+amount: positive number, no currency symbol. type: "expense" or "income".
+category: exactly one of ${CATS.join(', ')}. date: from the screenshot, else ${today()}.`;
+
+async function gemini(file, key) {
+  const b64 = await new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result.split(',')[1]); r.onerror = no; r.readAsDataURL(file); });
+  let last;
+  for (const model of GEMINI_MODELS) {
+    const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
+      body: JSON.stringify({ contents: [{ parts: [{ text: prompt() }, { inline_data: { mime_type: file.type, data: b64 } }] }],
+        generationConfig: { temperature: 0.1, responseMimeType: 'application/json' } }) });
+    const j = await res.json();
+    if (res.ok) return j.candidates?.[0]?.content?.parts?.[0]?.text ?? '[]';
+    last = new Error(`${model}: ${j.error?.message || 'HTTP ' + res.status}`);
+    if (res.status !== 429 && res.status !== 503) throw last;
+  }
+  throw last;
+}
+
+function parseTx(text) {
+  const arr = JSON.parse(text.slice(text.indexOf('['), text.lastIndexOf(']') + 1));
+  if (!Array.isArray(arr) || !arr.length) throw new Error('Expected a JSON array with at least one transaction');
+  return arr.map(t => ({
+    spent_on: /^\d{4}-\d{2}-\d{2}$/.test(t.date) ? t.date : today(),
+    description: String(t.description ?? t.item ?? t.name ?? ''),
+    amount_cents: Math.round(Math.abs(parseFloat(String(t.amount).replace(/[^0-9.-]/g, '')) || 0) * 100),
+    kind: t.type === 'income' ? 'income' : 'expense',
+    category: CATS.includes(t.category) ? t.category : 'Shopping',
   }));
-
-  try{
-    await fetch(
-      `https://sheets.googleapis.com/v4/spreadsheets/${sheetId}:batchUpdate`,
-      {method:'POST',
-       headers:{Authorization:`Bearer ${accessToken}`,'Content-Type':'application/json'},
-       body:JSON.stringify({requests})}
-    );
-  }catch(e){ console.warn('Color update failed:', e.message); }
 }
 
-async function saveToRawScan(transactions, modelUsed){
-  if(!accessToken||!cfgSheet.value.trim()) return;
-  const sheetId=cfgSheet.value.trim();
-  try{
-    // Ensure RawScan sheet exists — try appending; Sheets API creates it if missing
-    const now=new Date();
-    const scanId='SCAN_'+now.toISOString().replace(/[:.]/g,'-');
-    const rows=transactions.map(tx=>[
-      now.toISOString(),                              // Scan Timestamp
-      scanId,                                         // Scan ID
-      modelUsed||'',                                  // Model used
-      tx.date||now.toISOString().split('T')[0],       // Transaction Date
-      tx.datetime||tx.date||now.toISOString(),        // Full DateTime (with time if available)
-      tx.description||'',                             // Item
-      tx.amount||0,                                   // Amount
-      tx.type||'expense',                             // Type
-      tx.category||'',                                // Category
-      'pending'                                       // Status
-    ]);
-    // Count existing rows first so we know exactly which rows are new after append
-    let firstNewRow = 1;
-    try{
-      const countResp=await fetch(`https://sheets.googleapis.com/v4/spreadsheets/${sheetId}/values/rawscan!A:A`,{headers:{Authorization:`Bearer ${accessToken}`}});
-      const countData=await countResp.json();
-      firstNewRow=(countData.values||[]).length+1;
-    }catch(e){}
+async function review(rows, out) {
+  // flag rows matching something already saved (same date, amount, type) among entries I can see
+  const dates = rows.map(r => r.spent_on).sort();
+  const existing = must(await sb.from('entries').select('spent_on,amount_cents,kind').gte('spent_on', dates[0]).lte('spent_on', dates.at(-1)));
+  const seen = new Set(existing.map(e => `${e.spent_on}|${e.amount_cents}|${e.kind}`));
+  rows.forEach(r => { r.dup = seen.has(`${r.spent_on}|${r.amount_cents}|${r.kind}`); r.include = !r.dup && r.amount_cents > 0; });
 
-    const resp=await fetch(
-      `https://sheets.googleapis.com/v4/spreadsheets/${sheetId}/values/rawscan!A:J:append?valueInputOption=USER_ENTERED&insertDataOption=INSERT_ROWS`,
-      {method:'POST',
-       headers:{Authorization:`Bearer ${accessToken}`,'Content-Type':'application/json'},
-       body:JSON.stringify({majorDimension:'ROWS',values:rows})}
-    );
-    const data=await resp.json();
-    if(data.error){
-      if(data.error.message&&data.error.message.includes('Unable to parse range')){
-        await createRawScanSheet(sheetId);
-        firstNewRow=1;
-        await fetch(
-          `https://sheets.googleapis.com/v4/spreadsheets/${sheetId}/values/rawscan!A:J:append?valueInputOption=USER_ENTERED&insertDataOption=INSERT_ROWS`,
-          {method:'POST',
-           headers:{Authorization:`Bearer ${accessToken}`,'Content-Type':'application/json'},
-           body:JSON.stringify({majorDimension:'ROWS',values:rows})}
-        );
-      }
-    }
-    // Color new rows orange (pending) — use pre-counted position, not API response
-    const rowIdxs=Array.from({length:rows.length},(_,i)=>firstNewRow-1+i);
-    colorSheetRows(sheetId,'rawscan',rowIdxs,'pending').catch(()=>{});
-    return scanId;
-  }catch(e){
-    console.warn('RawScan backup failed (non-critical):',e.message);
-  }
-}
-
-async function createRawScanSheet(sheetId){
-  // Add a new sheet tab named RawScan
-  await fetch(
-    `https://sheets.googleapis.com/v4/spreadsheets/${sheetId}:batchUpdate`,
-    {method:'POST',
-     headers:{Authorization:`Bearer ${accessToken}`,'Content-Type':'application/json'},
-     body:JSON.stringify({requests:[{addSheet:{properties:{title:'rawscan'}}}]})}
-  );
-  // Write header row
-  await fetch(
-    `https://sheets.googleapis.com/v4/spreadsheets/${sheetId}/values/rawscan!A1:I1?valueInputOption=USER_ENTERED`,
-    {method:'PUT',
-     headers:{Authorization:`Bearer ${accessToken}`,'Content-Type':'application/json'},
-     body:JSON.stringify({majorDimension:'ROWS',values:[
-       ['Scan Timestamp','Scan ID','Model','Date','DateTime','Item','Amount','Type','Category','Status']
-     ]})}
-  );
-}
-
-// Update RawScan status column for pushed rows
-async function updateRawScanStatus(scanId, status, itemFilter=null){
-  if(!accessToken||!scanId||!cfgSheet.value.trim()) return;
-  const sheetId=cfgSheet.value.trim();
-  try{
-    // Find rows with this scanId in column B and update column I (Status)
-    const resp=await fetch(
-      `https://sheets.googleapis.com/v4/spreadsheets/${sheetId}/values/rawscan!A:J`,
-      {headers:{Authorization:`Bearer ${accessToken}`}}
-    );
-    const data=await resp.json();
-    if(data.error) return;
-    const rows=data.values||[];
-    const updates=[];
-    rows.forEach((row,i)=>{
-      if(row[1]===scanId){
-        updates.push({range:`rawscan!J${i+1}`,values:[[status]]});
-      }
-    });
-    if(!updates.length) return;
-    // Update status text values
-    await fetch(
-      `https://sheets.googleapis.com/v4/spreadsheets/${sheetId}/values:batchUpdate`,
-      {method:'POST',
-       headers:{Authorization:`Bearer ${accessToken}`,'Content-Type':'application/json'},
-       body:JSON.stringify({valueInputOption:'USER_ENTERED',data:updates})}
-    );
-    // Recolor rows to match new status
-    const rowIdxs = updates.map(u=>{
-      const m = u.range.match(/J(\d+)/);
-      return m ? parseInt(m[1])-1 : -1;
-    }).filter(i=>i>=0);
-    if(rowIdxs.length) colorSheetRows(sheetId,'rawscan',rowIdxs,status).catch(()=>{});
-  }catch(e){console.warn('RawScan status update failed:',e.message);}
-}
-
-async function doScan(){
-  if(!imgB64||!cfgGemini.value)return;
-  btnScan.disabled=true;progress.classList.add('on');errmsg.classList.remove('on');existingRows=[];
-  try{
-    const today=new Date().toISOString().split('T')[0];
-    const prompt=`You are a JSON-only API. Your entire response must be a valid JSON array and nothing else.
-Do NOT write any explanation, greeting, or text outside the JSON.
-Do NOT use markdown code fences.
-Your response must start with [ and end with ] — nothing before, nothing after.
-
-Analyze this financial screenshot and extract ALL visible transactions.
-
-Format each item exactly like this:
-[{"description":"Merchant name","amount":12.50,"type":"expense","category":"Food & Drink","date":"${today}","datetime":"${today}T00:00:00"}]
-
-Categories you MUST use (pick exact match): ${CATS.join(', ')}
-Rules:
-- amount: positive number, no currency symbols
-- type: exactly "expense" or "income"
-- date: use YYYY-MM-DD format, infer from screenshot if visible, else use ${today}
-- datetime: use YYYY-MM-DDTHH:MM:SS format — extract the FULL timestamp including hours and minutes if visible in the screenshot (e.g. "2026-04-13T18:33:00"). If no time visible, use ${today}T00:00:00
-- For salary or money received: type "income", category "Income"
-- Include every transaction visible in the screenshot`;
-
-    const result = scanMode==='ollama'
-      ? await callOllama(imgB64,prompt)
-      : await callGeminiWithFallback(prompt,imgB64,imgMime);
-    const raw=result.raw, model=result.model;
-    if(result.truncated){
-      toast(`⚠ ${model} response was truncated — some transactions may be missing. Try splitting the screenshot.`,'warn');
-    } else {
-      toast(`Scanned with ${model}`,'ok');
-    }
-
-    // robust JSON parse
-    scanned=extractJSON(raw);
-    scanned.forEach(t=>{
-      t.dupStatus='new';t.forceInclude=false;
-      // sanitise amount — strip non-numeric chars, then force positive
-      if(typeof t.amount==='string') t.amount=parseFloat(t.amount.replace(/[^0-9.]/g,''))||0;
-      t.amount=Math.abs(t.amount);
-    });
-
-    // cache results so a Sheets push failure doesn't waste the scan
-    saveScanCache(scanned);
-
-    // immediately backup raw scan to Sheets RawScan tab (non-blocking)
-    let currentScanId=null;
-    if(accessToken){
-      progTxt.textContent='Backing up scan to RawScan sheet...';
-      currentScanId=await saveToRawScan(scanned,model);
-      if(currentScanId){
-        window._lastScanId=currentScanId;
-        toast('Scan backed up to RawScan tab','ok');
-      }
-    }
-
-    if(accessToken&&dateFrom.value&&dateTo.value){
-      progTxt.textContent='Fetching existing Sheets entries...';
-      await fetchExistingAndCheck();
-    } else {
-      render();
-    }
-  }catch(err){
-    // Show full error with option to restore cache
-    const cached=loadScanCache();
-    let msg='Error: '+err.message;
-    if(cached) msg+='<br/><br/>💾 <a href="#" id="restoreFromErr" style="color:var(--yellow);text-decoration:underline">Restore last cached scan instead</a>';
-    errmsg.innerHTML=msg;
-    errmsg.classList.add('on');
-    if(cached){
-      const lnk=document.getElementById('restoreFromErr');
-      if(lnk) lnk.addEventListener('click',e=>{
-        e.preventDefault();
-        scanned=cached;
-        scanned.forEach(t=>{if(!t.dupStatus)t.dupStatus='new';});
-        errmsg.classList.remove('on');
-        render();
-        toast('Restored cached scan','ok');
-      });
-    }
-  }finally{
-    progress.classList.remove('on');btnScan.disabled=false;updateScanBtn();
-  }
-}
-async function fetchExistingAndCheck(){
-  const sheetId=cfgSheet.value.trim();
-  try{
-    // Fetch Expenses cols A-F to get timestamp (col A) + date (col B) + item + amount + category
-    const resp=await fetch(`https://sheets.googleapis.com/v4/spreadsheets/${sheetId}/values/Expenses!A:F`,{headers:{Authorization:`Bearer ${accessToken}`}});
-    const data=await resp.json();
-    if(data.error) throw new Error(data.error.message);
-    const rows=(data.values||[]).slice(1);
-    const from=new Date(dateFrom.value),to=new Date(dateTo.value);
-    to.setHours(23,59,59);
-
-    existingRows=rows.map(r=>({
-      date:     parseSheetDate(r[1]),                        // col B: purchase date
-      txDT:     r[5] ? new Date(r[5]) : null,               // col F: full transaction datetime
-      item:     (r[2]||'').trim().toLowerCase(),
-      amount:   parseFloat(r[3])||0,
-      category: (r[4]||'').trim()
-    })).filter(r=>r.date && r.date>=from && r.date<=to);
-
-    let exactCount=0,fuzzyCount=0;
-
-    scanned.forEach(tx=>{
-      const txAmt   = Number(tx.amount);
-      const txItem  = tx.description.toLowerCase();
-      // Parse scanned datetime — use datetime field if available, fallback to date
-      const txDT    = tx.datetime ? new Date(tx.datetime) : (tx.date ? new Date(tx.date) : new Date());
-      const txHasTime = !!(tx.datetime && !tx.datetime.endsWith('T00:00:00'));
-
-      // ── EXACT DUPLICATE ──────────────────────────────────────
-      // CASE A — both have col F datetime: match within 60 min
-      // CASE B — sheet row has no col F (old entry): same date only, no time check
-      //          BUT require stronger name match to avoid false positives on
-      //          common items like Bus/MTR that repeat daily
-      const exact = existingRows.find(r=>{
-        if(Math.abs(r.amount - txAmt) >= 0.01) return false;
-        const nameSim = similarity(r.item, txItem);
-        // includes() catches truncated merchant names e.g. "GOHYANGHWETJIB" vs "GOHYANGHWETJIB BUSAN KOR"
-        const nameMatch = nameSim>0.72 || r.item.includes(txItem) || txItem.includes(r.item);
-        if(!nameMatch) return false;
-        const sameDate = r.date.toDateString() === txDT.toDateString();
-        if(!sameDate) return false;
-
-        if(txHasTime && r.txDT && !isNaN(r.txDT.getTime())){
-          // CASE A: both have datetime — must be within 60 min
-          return Math.abs(r.txDT - txDT) / 60000 <= 60;
-        }
-        // CASE B: old entry without col F datetime
-        // If scanned entry HAS a time but sheet row has none, we can't confirm it's
-        // the same transaction — downgrade to fuzzy warning instead of exact block.
-        if(txHasTime) return false;
-        // Neither side has time → same date + name + amount is good enough for exact
-        return true;
-      });
-
-      if(exact){
-        tx.dupStatus='exact';
-        const timeStr = exact.txDT && !isNaN(exact.txDT.getTime())
-          ? fmtDateTime(exact.txDT) : fmtDate(exact.date);
-        tx.dupMatch=exact.item+' · $'+exact.amount.toFixed(2)+' · '+timeStr;
-        exactCount++;
-        return;
-      }
-
-      // ── FUZZY WARNING ────────────────────────────────────────
-      // Both have col F datetime, same date, 1–8h apart → possible re-entry
-      const fuzzy = existingRows.find(r=>{
-        if(Math.abs(r.amount - txAmt) >= 0.01) return false;
-        const nameMatch = similarity(r.item,txItem)>0.65 || r.item.includes(txItem) || txItem.includes(r.item);
-        if(!nameMatch) return false;
-        const sameDate = r.date.toDateString() === txDT.toDateString();
-        if(!sameDate) return false;
-        // CASE A: both have datetime → warn if 1–8h apart (possible re-entry)
-        if(txHasTime && r.txDT && !isNaN(r.txDT.getTime())){
-          const diffMin = Math.abs(r.txDT - txDT) / 60000;
-          return diffMin > 60 && diffMin < 480;
-        }
-        // CASE B: scanned has time, sheet row has no col F (old entry)
-        // Can't confirm time-wise → show as fuzzy warning so user can decide
-        if(txHasTime && !r.txDT) return true;
-        return false;
-      });
-
-      if(fuzzy){
-        tx.dupStatus='fuzzy';
-        tx.dupMatch=fuzzy.item+' · $'+fuzzy.amount.toFixed(2)+' · '+fmtDate(fuzzy.date);
-        fuzzyCount++;
-      }
-    });
-
-    if(exactCount||fuzzyCount){
-      dupBannerText.textContent=`${exactCount} exact match${exactCount!==1?'es':''} and ${fuzzyCount} possible re-entr${fuzzyCount!==1?'ies':'y'} found. Duplicates excluded from push unless overridden.`;
-      dupBanner.classList.add('on');
-    } else {
-      dupBanner.classList.remove('on');
-    }
-    render();
-  }catch(err){
-    toast('Could not fetch existing data: '+err.message,'warn');
-    render();
-  }
-}
-function parseSheetDate(val){if(!val)return new Date(0);const n=parseFloat(val);if(!isNaN(n)&&n>40000)return new Date(Math.round((n-25569)*86400*1000));return new Date(val);}
-function fmtDate(d){return d.toLocaleDateString('en-US',{month:'short',day:'numeric'});}
-function fmtDateTime(d){
-  const date=d.toLocaleDateString('en-US',{month:'short',day:'numeric'});
-  const time=d.toLocaleTimeString('en-US',{hour:'2-digit',minute:'2-digit',hour12:false});
-  return date+' '+time;
-}
-function similarity(a,b){if(!a||!b)return 0;if(a===b)return 1;const bigrams=s=>{const bg=new Set();for(let i=0;i<s.length-1;i++)bg.add(s.slice(i,i+2));return bg;};const ba=bigrams(a),bb=bigrams(b);let intersect=0;ba.forEach(bg=>{if(bb.has(bg))intersect++;});return(2*intersect)/(ba.size+bb.size);}
-function render(){emptyState.style.display='none';results.style.display='block';txList.innerHTML='';scanned.forEach((tx,i)=>{const isDupExact=tx.dupStatus==='exact'&&!tx.forceInclude,isDupFuzzy=tx.dupStatus==='fuzzy'&&!tx.forceInclude;const card=document.createElement('div');card.className='tx-card'+(isDupExact?' dup-exact':isDupFuzzy?' dup-fuzzy':'');const overrideBtn=tx.dupStatus!=='new'?`<button class="tx-toggle ${tx.forceInclude?'forced':''}" data-i="${i}">${tx.forceInclude?'✓ include':'include anyway'}</button>`:'';const dupTag=tx.dupStatus==='exact'&&!tx.forceInclude?`<span class="dup-tag exact">exact dup</span>`:tx.dupStatus==='fuzzy'&&!tx.forceInclude?`<span class="dup-tag fuzzy">similar</span>`:'';card.innerHTML=`<div class="tx-icon">${CAT_ICON[tx.category]||'💳'}</div><div class="tx-body"><div class="tx-name" title="${tx.description}">${tx.description}</div><div class="tx-meta"><select class="tx-cat-sel" data-i="${i}">${CATS.map(c=>`<option value="${c}" ${c===tx.category?'selected':''}>${c}</option>`).join('')}</select><input type="date" class="tx-date-inp" data-i="${i}" value="${tx.date||''}" />${dupTag}${overrideBtn}</div>${tx.dupMatch?`<div style="font-size:0.6rem;color:var(--muted);margin-top:0.3rem">↳ matches: ${tx.dupMatch}</div>`:''}</div><div class="tx-right"><span class="tx-amt ${tx.type}">${tx.type==='income'?'+':'-'}$${Number(tx.amount).toFixed(2)}</span><button class="tx-del" data-i="${i}">✕</button></div>`;txList.appendChild(card);});txList.querySelectorAll('.tx-cat-sel').forEach(s=>s.addEventListener('change',e=>{scanned[+e.target.dataset.i].category=e.target.value;txList.children[+e.target.dataset.i].querySelector('.tx-icon').textContent=CAT_ICON[e.target.value]||'💳';renderSummary();}));txList.querySelectorAll('.tx-date-inp').forEach(s=>s.addEventListener('change',e=>{scanned[+e.target.dataset.i].date=e.target.value;}));txList.querySelectorAll('.tx-del').forEach(b=>b.addEventListener('click',e=>{scanned.splice(+e.target.dataset.i,1);render();}));txList.querySelectorAll('.tx-toggle').forEach(b=>b.addEventListener('click',e=>{const i=+e.target.dataset.i;scanned[i].forceInclude=!scanned[i].forceInclude;render();}));renderSummary();updatePushCount();}
-function toInclude(){return scanned.filter(t=>t.dupStatus==='new'||t.forceInclude);}
-function updatePushCount(){const n=toInclude().length,dup=scanned.length-n;pushCount.textContent=`${n} new transaction${n!==1?'s':''} to push${dup>0?' · '+dup+' excluded':''}`;}
-function renderSummary(){const inc=toInclude(),totals={};CATS.forEach(c=>totals[c]=0);inc.forEach(t=>{if(totals[t.category]!==undefined)totals[t.category]+=t.amount;});sumGrid.innerHTML='';CATS.forEach(c=>{if(!totals[c])return;const d=document.createElement('div');d.className='sum-row';d.innerHTML=`<span class="k">${c}</span><span class="v">$${totals[c].toFixed(2)}</span>`;sumGrid.appendChild(d);});if(!sumGrid.children.length)sumGrid.innerHTML='<div class="sum-row"><span class="k" style="color:var(--muted2)">No new transactions</span></div>';updatePushCount();}
-btnPush.addEventListener('click',pushToSheets);
-async function pushToSheets(){if(!accessToken){toast('Connect to Google Sheets first','err');return;}const sheetId=cfgSheet.value.trim(),rows=toInclude();if(!rows.length){toast('No new transactions to push','warn');return;}btnPush.disabled=true;btnPush.textContent='↑ Pushing...';try{const now=new Date(),tsSerial=(now-new Date(1899,11,30))/86400000;const values=rows.map(tx=>{const d=tx.date?new Date(tx.date):now;const dateSerial=(d-new Date(1899,11,30))/86400000;return[tsSerial,dateSerial,tx.description,tx.amount,tx.category,tx.datetime||tx.date||''];});let expFirstRow=1;try{const ec=await fetch(`https://sheets.googleapis.com/v4/spreadsheets/${sheetId}/values/Expenses!A:A`,{headers:{Authorization:`Bearer ${accessToken}`}});const ed=await ec.json();expFirstRow=(ed.values||[]).length+1;}catch(e){}const resp=await fetch(`https://sheets.googleapis.com/v4/spreadsheets/${sheetId}/values/Expenses!A:F:append?valueInputOption=USER_ENTERED&insertDataOption=INSERT_ROWS`,{method:'POST',headers:{Authorization:`Bearer ${accessToken}`,'Content-Type':'application/json'},body:JSON.stringify({majorDimension:'ROWS',values})});const pushData=await resp.json();if(pushData.error)throw new Error(pushData.error.message);// Color pushed Expenses rows green using pre-counted row position
-    const expRowIdxs=Array.from({length:values.length},(_,i)=>expFirstRow-1+i);
-    colorSheetRows(sheetId,'Expenses',expRowIdxs,'pushed').catch(()=>{});
-    toast(`✓ Pushed ${rows.length} transaction${rows.length!==1?'s':''} to Expenses sheet`,'ok');
-      clearScanCache();
-      if(window._lastScanId){
-        updateRawScanStatus(window._lastScanId,'pushed',rows.map(t=>t.description));
-        const dupItems=scanned.filter(t=>(t.dupStatus==='exact'||t.dupStatus==='fuzzy')&&!t.forceInclude).map(t=>t.description);
-        if(dupItems.length) updateRawScanStatus(window._lastScanId,'skipped-dup',dupItems);
-      }
-      rows.forEach(t=>t.pushedAt=new Date().toLocaleTimeString());render();}catch(err){toast('Push failed: '+err.message,'err');}finally{btnPush.disabled=false;btnPush.textContent='↑ Push to Sheets';if(accessToken)btnPush.disabled=false;}}
-btnCsv.addEventListener('click',()=>{const rows=toInclude();if(!rows.length){toast('No new transactions to export','warn');return;}const header='Timestamp,Purchase Date,Item,Amount,Category';const csv=header+'\n'+rows.map(t=>[new Date().toISOString(),t.date||`"${t.description}"`,t.amount,t.category].join(',')).join('\n');const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv'}));a.download=`expenses_${dateFrom.value}_${dateTo.value}.csv`;a.click();});
-function toast(msg,type=''){const el=$('toast');el.textContent=msg;el.className='toast on'+(type?' '+type:'');setTimeout(()=>el.className='toast',3500);}
-document.addEventListener('DOMContentLoaded',()=>{
-  // ── INPUT MODE TABS ───────────────────────────────────────
-  const tabUpload   = document.getElementById('tabUpload');
-  const tabPaste    = document.getElementById('tabPaste');
-  const uploadPanel = document.getElementById('uploadPanel');
-  const pastePanel  = document.getElementById('pastePanel');
-  const scanControls= document.getElementById('scanControls');
-
-  function setTab(mode){
-    if(mode==='upload'){
-      tabUpload.classList.add('active');   tabPaste.classList.remove('active');
-      uploadPanel.style.display='';       pastePanel.classList.remove('visible');
-      scanControls.style.display='';
-    } else {
-      tabPaste.classList.add('active');    tabUpload.classList.remove('active');
-      uploadPanel.style.display='none';   pastePanel.classList.add('visible');
-      scanControls.style.display='none';
-    }
-  }
-  tabUpload.addEventListener('click',()=>setTab('upload'));
-  tabPaste.addEventListener('click', ()=>setTab('paste'));
-
-  // ── PASTE LOAD ────────────────────────────────────────────
-  const pasteBox  = document.getElementById('pasteBox');
-  const pasteErr  = document.getElementById('pasteErr');
-  const btnPasteLoad = document.getElementById('btnPasteLoad');
-
-  btnPasteLoad.addEventListener('click', async ()=>{
-    pasteErr.classList.remove('on');
-    const raw = pasteBox.value.trim();
-    if(!raw){ pasteErr.textContent='Please paste some JSON first.'; pasteErr.classList.add('on'); return; }
-    try{
-      const parsed = extractJSON(raw);
-      if(!Array.isArray(parsed)||!parsed.length) throw new Error('Expected a JSON array with at least one transaction');
-      scanned = parsed.map(t=>({
-        description: t.description||t.item||t.name||'Unknown',
-        amount:      Math.abs(parseFloat(t.amount)||0),
-        type:        t.type||'expense',
-        category:    t.category||'Shopping',
-        date:        t.date||new Date().toISOString().split('T')[0],
-        datetime:    t.datetime||t.date||null,
-        dupStatus:   'new',
-        forceInclude:false
-      }));
-      // Save to cache same as scan
-      saveScanCache(scanned);
-      // Backup to rawscan sheet
-      if(accessToken){
-        const scanId = await saveToRawScan(scanned,'claude-vision-paste');
-        if(scanId) window._lastScanId=scanId;
-      }
-      // Run dedup if connected
-      if(accessToken&&dateFrom.value&&dateTo.value){
-        await fetchExistingAndCheck();
-      } else {
-        render();
-      }
-      toast(`Loaded ${scanned.length} transaction${scanned.length!==1?'s':''} from paste`,'ok');
-    }catch(e){
-      pasteErr.textContent='Could not parse JSON: '+e.message;
-      pasteErr.classList.add('on');
-    }
+  const scope = pills([['personal', 'Mine'], ['shared', 'Shared']], 'personal', 'Save as');
+  const paidBy = pills(people.map(p => [p.id, [avatar(p.id), p.name]]), me.id, 'Paid by');
+  const pct = h('input', { type: 'number', min: 0, max: 100, step: 1, value: 50, className: 'field', style: 'width:5rem', ariaLabel: "Payer's share %" });
+  const sharedFields = h('div', { className: 'savebar-shared', hidden: true, style: 'display:contents' }, paidBy, field('Payer %', pct));
+  scope.onchange = () => sharedFields.hidden = scope.val() !== 'shared';
+  const saveBtn = h('button', { className: 'btn pri' });
+  const count = () => { const n = rows.filter(r => r.include && r.amount_cents > 0).length; saveBtn.textContent = `Save ${n} ${n === 1 ? 'entry' : 'entries'}`; };
+  saveBtn.onclick = safe(async () => {
+    const isShared = scope.val() === 'shared', pick = rows.filter(r => r.include && r.amount_cents > 0);
+    if (!pick.length) return alert('Tick at least one row to save.');
+    must(await sb.from('entries').insert(pick.map(r => ({ spent_on: r.spent_on, description: r.description,
+      amount_cents: r.amount_cents, kind: r.kind, category: r.category, shared: isShared,
+      paid_by: isShared ? paidBy.val() : me.id, payer_pct: isShared ? +pct.value : 50 }))));
+    out.replaceChildren(h('p', { className: 'msg' }, `Saved ${pick.length} ${pick.length === 1 ? 'entry' : 'entries'} to ${isShared ? 'Shared' : 'Mine'}.`));
   });
-  // Ollama test button
-  const testBtn=document.getElementById('btnTestOllama');
-  if(testBtn) testBtn.addEventListener('click', testOllamaConnection);
-  // Ollama URL input saves to localStorage
-  const ollamaEl=document.getElementById('cfgOllama');
-  if(ollamaEl) ollamaEl.addEventListener('input',()=>{
-    try{ if(ollamaEl.value) localStorage.setItem(STORAGE_KEYS.ollama,ollamaEl.value); }catch(e){}
-    updateScanBtn();
+  count();
+
+  out.replaceChildren(
+    h('h2', { className: 'sec' }, 'Check before saving'),
+    h('div', { className: 'list' }, rows.map(r => {
+      const card = h('div', { className: 'rv' + (r.include ? '' : ' off') },
+        h('input', { type: 'checkbox', checked: r.include, ariaLabel: 'Save this row',
+          onchange: e => { r.include = e.target.checked; card.classList.toggle('off', !r.include); count(); } }),
+        h('input', { className: 'field', value: r.description, ariaLabel: 'What for', onchange: e => r.description = e.target.value }),
+        h('input', { className: 'field amt', type: 'number', step: '0.01', min: '0', ariaLabel: 'Amount', value: (r.amount_cents / 100).toFixed(2),
+          onchange: e => { r.amount_cents = toCents(e.target.value) || 0; count(); } }),
+        h('div', { className: 'more' },
+          h('input', { className: 'field', type: 'date', value: r.spent_on, ariaLabel: 'Date', onchange: e => r.spent_on = e.target.value }),
+          Object.assign(select([['expense', 'Spent'], ['income', 'Received']], r.kind, v => r.kind = v), { className: 'field', ariaLabel: 'Type' }),
+          Object.assign(select(CATS.map(c => [c, `${ICON[c]}  ${c}`]), r.category, v => r.category = v), { className: 'field grow', ariaLabel: 'Category' }),
+          r.dup && h('span', { className: 'chip warn' }, 'Looks already saved')));
+      return card;
+    })),
+    h('div', { className: 'savebar' }, scope, sharedFields, saveBtn));
+}
+
+async function scanView() {
+  const key = h('input', { className: 'field', type: 'password', autocomplete: 'off', placeholder: 'Paste your key', value: localStorage.getItem('gemini_key') || '' });
+  key.onchange = () => localStorage.setItem('gemini_key', key.value.trim());
+  const file = h('input', { type: 'file', accept: 'image/*', className: 'vh' });
+  const paste = h('textarea', { className: 'field', placeholder: '[{"description":"Wellcome","amount":120.5,"type":"expense","category":"Groceries","date":"2026-12-05"}]' });
+  const status = h('p', { className: 'msg s', role: 'status' });
+  const out = h('div');
+  const load = async getText => {
+    status.textContent = 'Reading transactions…';
+    status.classList.remove('err');
+    try { await review(parseTx(await getText()), out); status.textContent = ''; }
+    catch (err) { status.textContent = 'Could not read that: ' + err.message; status.classList.add('err'); }
+  };
+  const scan = f => {
+    if (!f) return;
+    if (!key.value.trim()) { keyBox.open = true; status.textContent = 'Add your Gemini key first.'; status.classList.add('err'); return key.focus(); }
+    load(() => gemini(f, key.value.trim()));
+  };
+  file.onchange = () => scan(file.files[0]);
+  const drop = h('label', { className: 'drop' }, file,
+    h('span', { className: 'emo', ariaHidden: 'true' }, '📸'),
+    h('strong', {}, 'Choose a screenshot'),
+    h('span', { className: 's' }, 'from your bank, Octopus or PayMe. Or drop it here.'));
+  drop.ondragover = e => { e.preventDefault(); drop.classList.add('over'); };
+  drop.ondragleave = () => drop.classList.remove('over');
+  drop.ondrop = e => { e.preventDefault(); drop.classList.remove('over'); scan(e.dataTransfer.files[0]); };
+  const keyBox = h('details', { className: 'box', open: !key.value },
+    h('summary', {}, 'Gemini key'),
+    h('p', { className: 's', style: 'margin-top:0' }, 'Get a free key at aistudio.google.com. It stays in this browser.'), key);
+
+  show(
+    h('h1', { className: 'page-title' }, 'Add entries from a screenshot'),
+    drop, keyBox,
+    h('details', { className: 'box' }, h('summary', {}, 'Paste JSON instead'), paste,
+      h('button', { className: 'btn', onclick: () => load(async () => paste.value) }, 'Read pasted JSON')),
+    status, out);
+}
+
+// ── report a problem ────────────────────────────────────────
+let issueDraft = '';
+function reportProblem(text = '') {
+  issueDraft = text;
+  if ($('sheet').open) $('sheet').close();
+  location.hash === '#issues' ? route() : location.hash = '#issues';
+}
+
+async function fitPhoto(file, max = 1600) {
+  const img = await createImageBitmap(file);
+  const k = Math.min(1, max / Math.max(img.width, img.height));
+  const c = h('canvas', { width: Math.round(img.width * k), height: Math.round(img.height * k) });
+  c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+  return c.toDataURL('image/jpeg', 0.8);  // long side 1600 px, roughly 150–400 KB
+}
+
+function viewShot(src) {
+  $('sheet').replaceChildren(h('form', { method: 'dialog' },
+    h('img', { src, alt: 'Screenshot', style: 'display:block;width:100%;border-radius:16px' }),
+    h('div', { className: 'actions' }, h('button', { className: 'btn' }, 'Close'))));
+  $('sheet').showModal();
+}
+
+const issueMarkdown = r => [
+  '**What went wrong**', r.description, '', '**Details**',
+  `- Reported by ${name(r.reporter)}, ${new Date(r.created_at).toLocaleString()}`,
+  `- Page: #${r.context.page ?? '?'}`, `- Screen: ${r.context.screen ?? '?'}`, `- Browser: ${r.context.browser ?? '?'}`,
+  ...(r.context.errors?.length ? ['- Recent errors:', '```', ...r.context.errors, '```'] : []),
+  '- Screenshots, if any, are on the app\'s Report a problem page.'].join('\n');
+
+async function issuesView(sent = false) {
+  const list = must(await sb.from('issues').select('id,reporter,description,context,status,created_at').order('created_at', { ascending: false }));
+  const text = h('textarea', { className: 'field', required: true, maxLength: 5000, value: issueDraft,
+    placeholder: 'What did you do, and what happened instead?' });
+  issueDraft = '';
+  const shots = [];
+  const thumbs = h('div', { className: 'thumbs' });
+  const file = h('input', { type: 'file', accept: 'image/*', multiple: true, className: 'vh' });
+  const pick = h('label', { className: 'btn' }, file, 'Add screenshots');
+  const drawThumbs = () => {
+    thumbs.replaceChildren(...shots.map((src, i) => h('span', { className: 'thumb' }, h('img', { src, alt: `Screenshot ${i + 1}` }),
+      h('button', { type: 'button', ariaLabel: `Remove screenshot ${i + 1}`, onclick: () => { shots.splice(i, 1); drawThumbs(); } }, '×'))));
+    pick.hidden = shots.length >= 3;
+  };
+  file.onchange = safe(async () => {
+    for (const f of [...file.files].slice(0, 3 - shots.length)) shots.push(await fitPhoto(f));
+    file.value = '';
+    drawThumbs();
   });
-  // Scan mode toggle
-  const toggle=document.getElementById('btnScanToggle');
-  if(toggle) toggle.addEventListener('click',()=>{
-    const ollamaUrl=(document.getElementById('cfgOllama')?.value||'').trim();
-    if(scanMode==='gemini'){
-      if(!ollamaUrl){ toast('Enter an Ollama URL first in the config bar','warn'); return; }
-      scanMode='ollama';
-      document.getElementById('btnScan').classList.add('ollama');
-      toggle.classList.add('ollama');
-      document.getElementById('btnScanLabel').textContent='Scan with Ollama';
-      document.getElementById('btnScanToggleIcon').textContent='🏠';
-      document.getElementById('scanModeTip').textContent='Using Ollama/llama3.2-vision (local) · click 🏠 to switch';
-      document.getElementById('scanModeTip').style.color='var(--purple)';
-    } else {
-      scanMode='gemini';
-      document.getElementById('btnScan').classList.remove('ollama');
-      toggle.classList.remove('ollama');
-      document.getElementById('btnScanLabel').textContent='Scan with Gemini';
-      document.getElementById('btnScanToggleIcon').textContent='🤖';
-      document.getElementById('scanModeTip').textContent='Using Gemini (cloud) · click 🤖 to switch';
-      document.getElementById('scanModeTip').style.color='var(--muted)';
-    }
-    updateScanBtn();
-  });
-  // show restore button if cache exists
-  try{const c=JSON.parse(localStorage.getItem(SCAN_CACHE_KEY)||'null');if(c&&Date.now()-c.ts<3600000){const rb=document.getElementById('btnRestore');if(rb)rb.style.display='block';}}catch(e){}
-  const rb=document.getElementById('btnRestore');
-  if(rb)rb.addEventListener('click',()=>{const cached=loadScanCache();if(!cached){toast('No cached scan found','warn');return;}scanned=cached;scanned.forEach(t=>{if(!t.dupStatus)t.dupStatus='new';});emptyState.style.display='none';results.style.display='block';render();toast('Last scan restored','ok');});const cl=document.getElementById('clearStorage');if(cl)cl.addEventListener('click',e=>{e.preventDefault();try{Object.values(STORAGE_KEYS).forEach(k=>localStorage.removeItem(k));}catch(e){}cfgGemini.value='';cfgClient.value='';cfgSheet.value='';onConfig();toast('Saved settings cleared');});});
+
+  const form = h('form', { className: 'issue-form', onsubmit: safe(async e => {
+      e.preventDefault();
+      must(await sb.from('issues').insert({ description: text.value.trim(), screenshots: shots,
+        context: { page: lastPage, screen: `${innerWidth}×${innerHeight}`, browser: navigator.userAgent, errors: [...recentErrors] } }));
+      issuesView(true);
+    }) },
+    field('What went wrong?', text),
+    h('div', { className: 'photo' }, thumbs, pick),
+    h('p', { className: 's' }, `Also sent: the page you came from (${lastPage}), your browser and screen size, and any recent app errors. Up to 3 screenshots.`),
+    h('button', { className: 'btn pri' }, 'Send report'));
+
+  const card = r => {
+    const shotsBox = h('div', { className: 'thumbs' });
+    const copyBtn = h('button', { type: 'button', className: 'btn', onclick: safe(async () => {
+      await navigator.clipboard.writeText(issueMarkdown(r));
+      copyBtn.textContent = 'Copied';
+    }) }, 'Copy for GitHub');
+    const d = h('details', { className: 'box issue' },
+      h('summary', {}, h('span', { className: 'chip ' + (r.status === 'open' ? 'warn' : 'ok') }, r.status === 'open' ? 'Open' : 'Fixed'), ' ',
+        r.description.split('\n')[0]),
+      h('p', { className: 'pre' }, r.description),
+      h('p', { className: 's' }, `${name(r.reporter)}, ${new Date(r.created_at).toLocaleString()}, on the ${r.context.page ?? '?'} page`),
+      r.context.errors?.length > 0 && h('pre', { className: 'errs' }, r.context.errors.join('\n')),
+      shotsBox,
+      h('div', { className: 'actions' },
+        r.reporter === me.id && h('button', { type: 'button', className: 'btn danger', onclick: safe(async () => {
+          if (!confirm('Delete this report?')) return;
+          must(await sb.from('issues').delete().eq('id', r.id));
+          issuesView();
+        }) }, 'Delete'),
+        copyBtn,
+        h('button', { type: 'button', className: 'btn pri', onclick: safe(async () => {
+          must(await sb.from('issues').update({ status: r.status === 'open' ? 'fixed' : 'open' }).eq('id', r.id));
+          issuesView();
+        }) }, r.status === 'open' ? 'Mark fixed' : 'Reopen')));
+    // screenshots are large, so load them only when a report is opened
+    d.ontoggle = safe(async () => {
+      if (!d.open || shotsBox.childElementCount) return;
+      const [row] = must(await sb.from('issues').select('screenshots').eq('id', r.id));
+      shotsBox.replaceChildren(...(row?.screenshots ?? []).map((src, i) =>
+        h('button', { type: 'button', className: 'thumb', ariaLabel: `Open screenshot ${i + 1}`, onclick: () => viewShot(src) }, h('img', { src, alt: '' }))));
+    });
+    return d;
+  };
+
+  show(h('h1', { className: 'page-title' }, 'Report a problem'),
+    sent && h('p', { className: 'msg' }, 'Thanks, your report is saved. Both of you can see it below.'),
+    form,
+    h('h2', { className: 'sec' }, 'Reported problems'),
+    list.length ? list.map(card) : h('p', { className: 's msg' }, 'Nothing reported yet.'));
+  if (!sent && text.value) text.focus();
+}
+
+// ── wiring ──────────────────────────────────────────────────
+addEventListener('hashchange', () => { scrollTo(0, 0); route(); });
+$('month').value = today().slice(0, 7);
+$('month').onchange = () => $('month').value && route();
+$('prev').onclick = () => { $('month').value = shiftMonth($('month').value, -1); route(); };
+$('next').onclick = () => { $('month').value = shiftMonth($('month').value, 1); route(); };
+$('out').onclick = openProfile;
+$('sheet').onclick = e => { if (e.target === $('sheet')) $('sheet').close(); };  // tap the dimmed area to close
+if (DEMO) $('brand').textContent = 'Spending (demo)';
+sb.auth.onAuthStateChange(ev => { if (ev === 'SIGNED_OUT') location.reload(); });
+const { data: { session } } = await sb.auth.getSession();
+if (session) start(session.user).catch(err => show(h('p', { className: 'msg err' }, 'Could not sign in: ' + err.message)));
+else loginView();
 </script>
 </body>
 </html>
