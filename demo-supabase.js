@@ -1,7 +1,7 @@
 // In-memory stand-in for supabase-js, loaded by index.html?demo. Sample data, resets on reload.
 // ponytail: implements only the query calls index.html uses; add more here if the app starts using them.
 const ME = { id: 'u-alice', email: 'alice@example.com' };
-const db = { people: [{ id: 'u-bob', name: 'bob' }], entries: [] };
+const db = { people: [{ id: 'u-bob', name: 'bob' }], entries: [], issues: [] };
 let nextId = 1;
 const add = o => db.entries.push({ id: nextId++, owner: ME.id, paid_by: ME.id, payer_pct: 50, shared: false, description: '', ...o });
 const m = new Date().toLocaleDateString('en-CA').slice(0, 7);
@@ -32,7 +32,11 @@ class Query {
   delete() { this.op = 'delete'; return this; }
   run() {
     const rows = db[this.table], match = r => this.filters.every(f => f(r));
-    if (this.op === 'insert') { this.rows.forEach(r => add(r)); return null; }
+    if (this.op === 'insert') {
+      this.rows.forEach(r => this.table === 'entries' ? add(r)
+        : rows.push({ id: nextId++, reporter: ME.id, status: 'open', screenshots: [], created_at: new Date().toISOString(), ...r }));
+      return null;
+    }
     if (this.op === 'upsert') { if (!rows.some(r => r.id === this.rows[0].id)) rows.push(this.rows[0]); return null; }
     if (this.op === 'update') { rows.filter(match).forEach(r => Object.assign(r, this.patch)); return null; }
     if (this.op === 'delete') { db[this.table] = rows.filter(r => !match(r)); return null; }

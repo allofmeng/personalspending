@@ -9,7 +9,9 @@ Static `index.html` on GitHub Pages, with Supabase (free tier) for the database 
 ## Setup (once)
 
 1. Create a free project at [supabase.com](https://supabase.com).
-2. **SQL Editor:** paste and run `schema.sql`.
+2. **SQL Editor:** paste and run `schema.sql`, then add the two people who may use the app (lowercase emails):
+   `insert into members (email) values ('you@example.com'), ('partner@example.com');`
+   Only these emails can see or change any data, even if sign-ups were ever turned back on.
 3. **Authentication → Sign In / Providers:** turn **off** "Allow new users to sign up". Keep Email enabled.
    This matters: shared rows are visible to every signed-in user.
 4. **Authentication → URL Configuration:** set Site URL to `https://allofmeng.github.io/personalspending/`
@@ -20,15 +22,19 @@ Static `index.html` on GitHub Pages, with Supabase (free tier) for the database 
 7. Set `CURRENCY` in `index.html` if it isn't HKD.
 8. GitHub repo **Settings → Pages:** deploy from branch `main`, folder `/`.
 
-Each person signs in once. Their name defaults to the part of the email before `@`; rename it in Supabase
-**Table Editor → people**.
+Each person signs in once. Their name defaults to the part of the email before `@`; change it by tapping
+your avatar.
 
 ## Use
 
+- **You** (your avatar, top right): change your name, pick your colour, add a photo, sign out.
+  The photo is cropped and shrunk in the browser (about 10 KB) and stored on your row in `people`.
 - **Mine:** personal spending and income. Only you can see it.
 - **Shared:** joint entries. Set who paid and the payer's share (50% = even split, 0% = paid entirely for the other person).
 - **Report:** per-item split for the month, who owes whom this month, and the running balance.
   **Settle up** records the repayment as a shared "Settlement" entry. **Download all (CSV)** is your backup.
+- **Report a problem** (in the You sheet, or offered when something fails): a description and up to 3 screenshots,
+  plus the page, browser, screen size and recent app errors. Both people see the list; **Copy for GitHub** makes an issue body.
 - **Scan:** upload a screenshot (needs your own free Gemini key from aistudio.google.com, kept in your browser)
   or paste a JSON array. Review the rows, then save them as personal or shared. Rows that look already saved are unticked.
 

@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#FFF0BF">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>👛</text></svg>">
 <title>Spending</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -12,7 +13,8 @@
   :root {
     --butter: #FFF0BF; --butter-deep: #F3D98A; --cream: #FFF9E4; --paper: #FFFFFF;
     --ink: #2D2140; --ink-soft: #645775;
-    --a: #FF5D8F; --a-tint: #FFE1EA; --b: #00A19A; --b-tint: #CDF2EE;
+    --a: #FF5D8F; --b: #00A19A;  /* replaced at sign-in by each person's chosen colour */
+    --a-tint: color-mix(in srgb, var(--a) 20%, white); --b-tint: color-mix(in srgb, var(--b) 20%, white);
     --green: #13804A; --red: #B3261E;
     --display: 'Fredoka', ui-rounded, system-ui, sans-serif; --body: 'Figtree', system-ui, sans-serif;
     color-scheme: light;
@@ -76,6 +78,16 @@
   .av.p-a { background: var(--a) } .av.p-b { background: var(--b) }
   .av.lg { width: 3.6rem; height: 3.6rem; font-size: 1.6rem }
   .me .av { width: 2.25rem; height: 2.25rem }
+  img.av { object-fit: cover } img.av.p-a { box-shadow: 0 0 0 2px var(--a) } img.av.p-b { box-shadow: 0 0 0 2px var(--b) }
+  .swatches { display: flex; flex-wrap: wrap; gap: .7rem; padding: .3rem 0 }
+  .swatches label { position: relative }
+  .swatches input { position: absolute; inset: 0; margin: 0; opacity: 0 }
+  .swatches span { display: block; width: 2.4rem; height: 2.4rem; border-radius: 50%; cursor: pointer }
+  .swatches input:checked + span { box-shadow: 0 0 0 3px var(--paper), 0 0 0 6px var(--ink) }
+  .swatches input:focus-visible + span { outline: 3px solid var(--ink); outline-offset: 5px }
+  .swatches input:disabled + span { opacity: .25; cursor: not-allowed }
+  .photo { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; margin-bottom: 1rem }
+  .photo .av { margin-right: .4rem }
 
   .fab { position: fixed; z-index: 4; right: max(1rem, calc(50% - 21rem)); bottom: calc(max(.8rem, env(safe-area-inset-bottom)) + 4.2rem);
     width: 3.6rem; height: 3.6rem; border: 0; border-radius: 50%; background: var(--ink); color: var(--butter);
@@ -187,6 +199,19 @@
     margin-top: 1rem; padding: .75rem; background: var(--paper); border-radius: 24px; box-shadow: 0 6px 20px rgb(45 33 64 / .18) }
   .savebar .seg { flex: 1 1 12rem }
   .msg { margin: 1rem .25rem }
+
+  /* report a problem */
+  .issue-form { background: var(--paper); border-radius: 22px; padding: 1rem 1.1rem; margin-top: 1rem }
+  .thumbs { display: flex; flex-wrap: wrap; gap: .5rem }
+  .thumb { position: relative; display: block; width: 5.5rem; height: 5.5rem; padding: 0; border: 0; border-radius: 14px; overflow: hidden; background: var(--butter) }
+  .thumb img { display: block; width: 100%; height: 100%; object-fit: cover }
+  .thumb button { position: absolute; top: .25rem; right: .25rem; width: 1.6rem; height: 1.6rem; border: 0; border-radius: 50%;
+    background: var(--ink); color: #fff; font-weight: 700; line-height: 1; cursor: pointer }
+  button.thumb { cursor: zoom-in }
+  .chip.ok { background: #D7F0E0; color: var(--green) }
+  .pre { white-space: pre-wrap; margin: .6rem 0 }
+  .errs { white-space: pre-wrap; font-size: .8rem; background: var(--cream); padding: .6rem .75rem; border-radius: 12px; overflow-x: auto }
+  .issue summary { overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
   .err { color: var(--red) }
 
   /* sign in */
@@ -264,7 +289,17 @@ const monthName = m => new Date(m + '-01T00:00').toLocaleDateString(undefined, {
 const dayName = d => new Date(d + 'T00:00').toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' });
 const sum = (rows, kind) => rows.filter(r => r.kind === kind).reduce((s, r) => s + r.amount_cents, 0);
 const must = ({ data, error }) => { if (error) throw error; return data; };
-const safe = fn => async (...args) => { try { await fn(...args); } catch (err) { alert(err.message); } };
+// The last few app errors, attached to problem reports.
+const recentErrors = [];
+const noteError = msg => { recentErrors.push(`${new Date().toLocaleTimeString()} ${msg}`); recentErrors.splice(0, recentErrors.length - 5); };
+addEventListener('error', e => noteError(e.message));
+addEventListener('unhandledrejection', e => noteError(String(e.reason?.message ?? e.reason)));
+const safe = fn => async (...args) => {
+  try { await fn(...args); } catch (err) {
+    noteError(err.message);
+    if (me && confirm(`${err.message}\n\nReport this problem?`)) reportProblem(`This error came up: ${err.message}\n\nWhat I was doing: `);
+  }
+};
 async function fetchAll(build) {
   const out = [];
   for (let i = 0; ; i += PAGE) {
@@ -275,11 +310,25 @@ async function fetchAll(build) {
 }
 
 let me, people = [];
-const name = id => people.find(p => p.id === id)?.name ?? '?';
+const personOf = id => people.find(p => p.id === id);
+const name = id => personOf(id)?.name ?? '?';
 const partner = () => people.find(p => p.id !== me.id);
 // Each person keeps one colour everywhere: the first is pink, the second teal.
 const tone = id => people.findIndex(p => p.id === id) === 1 ? 'b' : 'a';
-const avatar = (id, size = '') => h('span', { className: `av p-${tone(id)} ${size}`, ariaHidden: 'true' }, (name(id)[0] ?? '?').toUpperCase());
+const avatar = (id, size = '') => personOf(id)?.avatar
+  ? h('img', { className: `av p-${tone(id)} ${size}`, src: personOf(id).avatar, alt: '' })
+  : h('span', { className: `av p-${tone(id)} ${size}`, ariaHidden: 'true' }, (name(id)[0] ?? '?').toUpperCase());
+// Colours each person can pick; all are dark enough for the ink initial on top.
+const PALETTE = ['#FF5D8F', '#00A19A', '#FF8A3D', '#4C8DFF', '#2FB36A', '#9B6BFF', '#E8484A'];
+const colorOf = id => personOf(id)?.color || PALETTE[tone(id) === 'b' ? 1 : 0];
+function applyPeople() {
+  const root = document.documentElement.style;  // on <html>, so the tints in :root pick the colours up
+  people.forEach(p => root.setProperty('--' + tone(p.id), colorOf(p.id)));
+  root.setProperty('--me', `var(--${tone(me.id)})`);
+  root.setProperty('--me-tint', `var(--${tone(me.id)}-tint)`);
+  $('out').replaceChildren(avatar(me.id));
+  $('out').ariaLabel = $('out').title = `${name(me.id)}: change your name, colour or photo`;
+}
 
 // ── sign in ─────────────────────────────────────────────────
 function loginView() {
@@ -299,23 +348,87 @@ function loginView() {
 async function start(user) {
   me = user;
   must(await sb.from('people').upsert({ id: me.id, name: me.email.split('@')[0] }, { onConflict: 'id', ignoreDuplicates: true }));
-  people = must(await sb.from('people').select('id,name').order('name'));
+  await loadPeople();
   $('nav').hidden = $('out').hidden = false;
-  $('out').replaceChildren(avatar(me.id));
-  document.body.style.setProperty('--me', `var(--${tone(me.id)})`);
-  document.body.style.setProperty('--me-tint', `var(--${tone(me.id)}-tint)`);
-  $('out').ariaLabel = $('out').title = `Signed in as ${name(me.id)}. Sign out`;
   route();
 }
 
+// Sorted by id, not name, so renaming never swaps who is the first and second person.
+async function loadPeople() {
+  people = must(await sb.from('people').select('id,name,color,avatar').order('id'));
+  applyPeople();
+}
+
+// ── your profile: name, colour, photo, sign out ─────────────
+async function squarePhoto(file, size = 160) {
+  const img = await createImageBitmap(file);
+  const side = Math.min(img.width, img.height), c = h('canvas', { width: size, height: size });
+  c.getContext('2d').drawImage(img, (img.width - side) / 2, (img.height - side) / 2, side, side, 0, 0, size, size);
+  return c.toDataURL('image/jpeg', 0.85);  // about 10 KB, stored on your row in people
+}
+
+function openProfile() {
+  const dlg = $('sheet'), mine = personOf(me.id), other = partner();
+  const taken = other && colorOf(other.id);
+  let photo = mine.avatar ?? null;
+  const nameIn = h('input', { value: mine.name, required: true, maxLength: 40, autocomplete: 'nickname' });
+  const colors = h('div', { className: 'swatches', role: 'radiogroup', ariaLabel: 'Your colour' },
+    PALETTE.map(c => h('label', { title: c === taken ? `${other.name}'s colour` : '' },
+      h('input', { type: 'radio', name: 'color', value: c, checked: c === colorOf(me.id), disabled: c === taken, ariaLabel: c }),
+      h('span', { style: `background:${c}` }))));
+  const color = () => colors.querySelector('input:checked')?.value ?? colorOf(me.id);
+  const preview = h('span');
+  const removeBtn = h('button', { type: 'button', className: 'btn quiet', onclick: () => { photo = null; draw(); } }, 'Remove');
+  const pickText = h('span');
+  const draw = () => {
+    const initial = (nameIn.value.trim()[0] ?? '?').toUpperCase();
+    preview.replaceChildren(photo
+      ? h('img', { className: 'av lg', src: photo, alt: 'Your photo', style: `box-shadow:0 0 0 3px ${color()}` })
+      : h('span', { className: 'av lg', style: `background:${color()}`, ariaHidden: 'true' }, initial));
+    removeBtn.hidden = !photo;
+    pickText.textContent = photo ? 'Change photo' : 'Add a photo';
+  };
+  const file = h('input', { type: 'file', accept: 'image/*', className: 'vh' });
+  file.onchange = safe(async () => { if (file.files[0]) { photo = await squarePhoto(file.files[0]); draw(); } });
+  colors.onchange = nameIn.oninput = draw;
+  draw();
+
+  dlg.replaceChildren(h('form', {
+    onsubmit: safe(async e => {
+      e.preventDefault();
+      must(await sb.from('people').update({ name: nameIn.value.trim(), color: color(), avatar: photo }).eq('id', me.id));
+      await loadPeople();
+      dlg.close(); route();
+    }) },
+    h('h2', {}, 'You'),
+    h('div', { className: 'photo' }, preview,
+      h('label', { className: 'btn' }, file, pickText), removeBtn),
+    field('Name', nameIn),
+    group('Your colour', h('div', {}, colors,
+      taken && h('span', { className: 's' }, `${other.name} has the faded one.`))),
+    h('button', { type: 'button', className: 'btn quiet', onclick: () => reportProblem() }, '🐞 Report a problem'),
+    h('div', { className: 'actions' },
+      h('button', { type: 'button', className: 'btn danger', onclick: () => DEMO ? alert('Demo mode: there is no account to sign out of.')
+        : confirm('Sign out?') && sb.auth.signOut() }, 'Sign out'),
+      h('button', { type: 'button', className: 'btn', onclick: () => dlg.close() }, 'Cancel'),
+      h('button', { className: 'btn pri' }, 'Save'))));
+  dlg.showModal();
+}
+
 // ── routing ─────────────────────────────────────────────────
-const VIEWS = { mine: () => entriesView(false), shared: () => entriesView(true), report: reportView, scan: scanView };
+const VIEWS = { mine: () => entriesView(false), shared: () => entriesView(true), report: reportView, scan: scanView, issues: issuesView };
+let lastPage = 'mine';  // the page a problem report is about
 function route() {
   if (!me) return;
   const v = location.hash.slice(1) in VIEWS ? location.hash.slice(1) : 'mine';
+  if (v !== 'issues') lastPage = v;
   document.querySelectorAll('.tabs a').forEach(a => a.classList.toggle('on', a.hash === '#' + v));
-  $('monthBox').hidden = v === 'scan';
-  VIEWS[v]().catch(err => show(h('p', { className: 'msg err' }, 'Could not load: ' + err.message)));
+  $('monthBox').hidden = v === 'scan' || v === 'issues';
+  VIEWS[v]().catch(err => {
+    noteError(err.message);
+    show(h('p', { className: 'msg err' }, 'Could not load: ' + err.message),
+      h('button', { className: 'btn', onclick: () => reportProblem(`The ${v} page showed: Could not load: ${err.message}`) }, 'Report this problem'));
+  });
 }
 
 // ── one entry row ───────────────────────────────────────────
@@ -660,13 +773,116 @@ async function scanView() {
     status, out);
 }
 
+// ── report a problem ────────────────────────────────────────
+let issueDraft = '';
+function reportProblem(text = '') {
+  issueDraft = text;
+  if ($('sheet').open) $('sheet').close();
+  location.hash === '#issues' ? route() : location.hash = '#issues';
+}
+
+async function fitPhoto(file, max = 1600) {
+  const img = await createImageBitmap(file);
+  const k = Math.min(1, max / Math.max(img.width, img.height));
+  const c = h('canvas', { width: Math.round(img.width * k), height: Math.round(img.height * k) });
+  c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+  return c.toDataURL('image/jpeg', 0.8);  // long side 1600 px, roughly 150–400 KB
+}
+
+function viewShot(src) {
+  $('sheet').replaceChildren(h('form', { method: 'dialog' },
+    h('img', { src, alt: 'Screenshot', style: 'display:block;width:100%;border-radius:16px' }),
+    h('div', { className: 'actions' }, h('button', { className: 'btn' }, 'Close'))));
+  $('sheet').showModal();
+}
+
+const issueMarkdown = r => [
+  '**What went wrong**', r.description, '', '**Details**',
+  `- Reported by ${name(r.reporter)}, ${new Date(r.created_at).toLocaleString()}`,
+  `- Page: #${r.context.page ?? '?'}`, `- Screen: ${r.context.screen ?? '?'}`, `- Browser: ${r.context.browser ?? '?'}`,
+  ...(r.context.errors?.length ? ['- Recent errors:', '```', ...r.context.errors, '```'] : []),
+  '- Screenshots, if any, are on the app\'s Report a problem page.'].join('\n');
+
+async function issuesView(sent = false) {
+  const list = must(await sb.from('issues').select('id,reporter,description,context,status,created_at').order('created_at', { ascending: false }));
+  const text = h('textarea', { className: 'field', required: true, maxLength: 5000, value: issueDraft,
+    placeholder: 'What did you do, and what happened instead?' });
+  issueDraft = '';
+  const shots = [];
+  const thumbs = h('div', { className: 'thumbs' });
+  const file = h('input', { type: 'file', accept: 'image/*', multiple: true, className: 'vh' });
+  const pick = h('label', { className: 'btn' }, file, 'Add screenshots');
+  const drawThumbs = () => {
+    thumbs.replaceChildren(...shots.map((src, i) => h('span', { className: 'thumb' }, h('img', { src, alt: `Screenshot ${i + 1}` }),
+      h('button', { type: 'button', ariaLabel: `Remove screenshot ${i + 1}`, onclick: () => { shots.splice(i, 1); drawThumbs(); } }, '×'))));
+    pick.hidden = shots.length >= 3;
+  };
+  file.onchange = safe(async () => {
+    for (const f of [...file.files].slice(0, 3 - shots.length)) shots.push(await fitPhoto(f));
+    file.value = '';
+    drawThumbs();
+  });
+
+  const form = h('form', { className: 'issue-form', onsubmit: safe(async e => {
+      e.preventDefault();
+      must(await sb.from('issues').insert({ description: text.value.trim(), screenshots: shots,
+        context: { page: lastPage, screen: `${innerWidth}×${innerHeight}`, browser: navigator.userAgent, errors: [...recentErrors] } }));
+      issuesView(true);
+    }) },
+    field('What went wrong?', text),
+    h('div', { className: 'photo' }, thumbs, pick),
+    h('p', { className: 's' }, `Also sent: the page you came from (${lastPage}), your browser and screen size, and any recent app errors. Up to 3 screenshots.`),
+    h('button', { className: 'btn pri' }, 'Send report'));
+
+  const card = r => {
+    const shotsBox = h('div', { className: 'thumbs' });
+    const copyBtn = h('button', { type: 'button', className: 'btn', onclick: safe(async () => {
+      await navigator.clipboard.writeText(issueMarkdown(r));
+      copyBtn.textContent = 'Copied';
+    }) }, 'Copy for GitHub');
+    const d = h('details', { className: 'box issue' },
+      h('summary', {}, h('span', { className: 'chip ' + (r.status === 'open' ? 'warn' : 'ok') }, r.status === 'open' ? 'Open' : 'Fixed'), ' ',
+        r.description.split('\n')[0]),
+      h('p', { className: 'pre' }, r.description),
+      h('p', { className: 's' }, `${name(r.reporter)}, ${new Date(r.created_at).toLocaleString()}, on the ${r.context.page ?? '?'} page`),
+      r.context.errors?.length > 0 && h('pre', { className: 'errs' }, r.context.errors.join('\n')),
+      shotsBox,
+      h('div', { className: 'actions' },
+        r.reporter === me.id && h('button', { type: 'button', className: 'btn danger', onclick: safe(async () => {
+          if (!confirm('Delete this report?')) return;
+          must(await sb.from('issues').delete().eq('id', r.id));
+          issuesView();
+        }) }, 'Delete'),
+        copyBtn,
+        h('button', { type: 'button', className: 'btn pri', onclick: safe(async () => {
+          must(await sb.from('issues').update({ status: r.status === 'open' ? 'fixed' : 'open' }).eq('id', r.id));
+          issuesView();
+        }) }, r.status === 'open' ? 'Mark fixed' : 'Reopen')));
+    // screenshots are large, so load them only when a report is opened
+    d.ontoggle = safe(async () => {
+      if (!d.open || shotsBox.childElementCount) return;
+      const [row] = must(await sb.from('issues').select('screenshots').eq('id', r.id));
+      shotsBox.replaceChildren(...(row?.screenshots ?? []).map((src, i) =>
+        h('button', { type: 'button', className: 'thumb', ariaLabel: `Open screenshot ${i + 1}`, onclick: () => viewShot(src) }, h('img', { src, alt: '' }))));
+    });
+    return d;
+  };
+
+  show(h('h1', { className: 'page-title' }, 'Report a problem'),
+    sent && h('p', { className: 'msg' }, 'Thanks, your report is saved. Both of you can see it below.'),
+    form,
+    h('h2', { className: 'sec' }, 'Reported problems'),
+    list.length ? list.map(card) : h('p', { className: 's msg' }, 'Nothing reported yet.'));
+  if (!sent && text.value) text.focus();
+}
+
 // ── wiring ──────────────────────────────────────────────────
 addEventListener('hashchange', () => { scrollTo(0, 0); route(); });
 $('month').value = today().slice(0, 7);
 $('month').onchange = () => $('month').value && route();
 $('prev').onclick = () => { $('month').value = shiftMonth($('month').value, -1); route(); };
 $('next').onclick = () => { $('month').value = shiftMonth($('month').value, 1); route(); };
-$('out').onclick = () => DEMO ? alert('Demo mode: there is no account to sign out of.') : confirm('Sign out?') && sb.auth.signOut();
+$('out').onclick = openProfile;
 $('sheet').onclick = e => { if (e.target === $('sheet')) $('sheet').close(); };  // tap the dimmed area to close
 if (DEMO) $('brand').textContent = 'Spending (demo)';
 sb.auth.onAuthStateChange(ev => { if (ev === 'SIGNED_OUT') location.reload(); });
