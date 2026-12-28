@@ -22,6 +22,12 @@ Static `index.html` on GitHub Pages, with Supabase (free tier) for the database 
 7. Set `CURRENCY` in `index.html` if it isn't HKD.
 8. GitHub repo **Settings → Pages:** deploy from branch `main`, folder `/`.
 
+**Email-only sign-in (on for now):** `EMAIL_ONLY_PASSWORD` in `index.html` is a fixed password both accounts share,
+so typing an invited email signs you in with no email sent. Anyone who knows an invited email can sign in.
+Give both accounts that password once in the SQL editor:
+`update auth.users set encrypted_password = extensions.crypt('<EMAIL_ONLY_PASSWORD>', extensions.gen_salt('bf')), email_confirmed_at = coalesce(email_confirmed_at, now()) where email in ('you@example.com', 'partner@example.com');`
+To go back to sign-in links only, set `EMAIL_ONLY_PASSWORD` to `''`.
+
 Each person signs in once. Their name defaults to the part of the email before `@`; change it by tapping
 your avatar.
 

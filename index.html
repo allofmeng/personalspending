@@ -252,6 +252,9 @@ const ICON = { Bills: '🏠', Subscriptions: '📺', Entertainment: '🎬', 'Foo
 const SETTLE = 'Settlement';
 const CATS = Object.keys(ICON).filter(c => c !== SETTLE);
 const PAGE = 1000;  // Supabase's default max rows per request
+// ponytail: email-only sign-in. Both accounts share this fixed password (set by SQL, see README), so anyone who
+// knows an invited email can sign in. To go back to sign-in links only, set this to '' (the link button stays).
+const EMAIL_ONLY_PASSWORD = 'vKsqSldAHPZ5LRgN1dxqkVq9';
 
 const sb = createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { flowType: 'implicit' } });
 const $ = id => document.getElementById(id);
@@ -342,13 +345,23 @@ function loginView() {
     h('p', { className: 's' }, 'Sign in with the email address you were invited with.'),
     h('form', { onsubmit: async e => {
       e.preventDefault();
+      if (EMAIL_ONLY_PASSWORD && e.submitter?.value !== 'link') {
+        msg.textContent = 'Signing in…';
+        const { data, error } = await sb.auth.signInWithPassword({ email: email.value.trim(), password: EMAIL_ONLY_PASSWORD });
+        if (!error) return start(data.user).catch(err => msg.textContent = 'Could not sign in: ' + err.message);
+        msg.textContent = /invalid login/i.test(error.message)
+          ? `${email.value} isn't one of the two invited addresses. Check it for typos.` : error.message;
+        return;
+      }
       const { error } = await sb.auth.signInWithOtp({ email: email.value,
         options: { shouldCreateUser: false, emailRedirectTo: location.origin + location.pathname } });
       msg.textContent = !error ? `Sign-in link sent to ${email.value}. Open it on this device.`
         : /rate limit/i.test(error.message) ? 'Too many sign-in emails in the last hour; Supabase only sends a few. Try again in an hour.'
         : /signups not allowed/i.test(error.message) ? `${email.value} isn't one of the two invited addresses. Check it for typos.`
         : error.message;
-    } }, field('Email', email), h('button', { className: 'btn pri' }, 'Email me a sign-in link')), msg));
+    } }, field('Email', email),
+      EMAIL_ONLY_PASSWORD && h('button', { className: 'btn pri' }, 'Sign in'),
+      h('button', { className: EMAIL_ONLY_PASSWORD ? 'btn quiet' : 'btn pri', value: 'link' }, 'Email me a sign-in link')), msg));
   // A link that failed comes back as #error_code=...&error_description=...
   const failed = new URLSearchParams(location.hash.slice(1));
   if (failed.get('error_code') === 'otp_expired') msg.textContent = 'That sign-in link has expired or was already used. Enter your email to get a new one.';
