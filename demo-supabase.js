@@ -15,6 +15,7 @@ add({ spent_on: `${m}-09`, kind: 'expense', amount_cents: 4200, category: 'Food 
 add({ spent_on: `${m}-09`, kind: 'expense', amount_cents: 16800, category: 'Shopping', description: 'Book' });
 add({ spent_on: `${m}-09`, kind: 'expense', amount_cents: 9500, category: 'Health & Wellbeing', description: 'Pharmacy' });
 add({ spent_on: `${m}-12`, kind: 'expense', amount_cents: 32000, category: 'Entertainment', description: 'Concert tickets', shared: true, paid_by: 'u-bob' });
+add({ spent_on: `${m}-14`, kind: 'expense', amount_cents: 28000, category: 'Travel', description: 'Shinkansen', shared: true, book: 'Trip to JPN', paid_by: 'u-bob' });
 add({ spent_on: new Date().toLocaleDateString('en-CA'), kind: 'expense', amount_cents: 6500, category: 'Food & Drink', description: 'Lunch' });
 
 class Query {

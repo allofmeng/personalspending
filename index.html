@@ -66,6 +66,12 @@
   .emo { width: 2.6rem; height: 2.6rem; border-radius: 50%; display: grid; place-items: center; background: var(--butter); font-size: 1.2rem }
   .split { display: flex; width: 4.5rem; height: 6px; margin: .4rem 0 0 auto; border-radius: 3px; overflow: hidden; background: var(--b) }
   .split i { background: var(--a) }
+  .books { display: flex; gap: .4rem; overflow-x: auto; scrollbar-width: none; margin-top: .75rem }
+  .books a, .books button { flex: none; padding: .4rem .9rem; border-radius: 999px; background: var(--paper); color: var(--ink);
+    font: inherit; font-weight: 700; text-decoration: none; border: 0; cursor: pointer }
+  .books a.on { background: var(--ink); color: var(--paper) }
+  .books button { background: transparent; box-shadow: inset 0 0 0 2px var(--ink-soft) }
+  .btn.import { display: block; width: fit-content; margin: 1.5rem auto 5rem }
   .chips { display: flex; flex-wrap: wrap; gap: .3rem; margin-top: .25rem }
   .chip { font-size: .8rem; font-weight: 500; padding: .05rem .5rem; border-radius: 999px; white-space: nowrap }
   .chip.p-a { background: var(--a-tint) } .chip.p-b { background: var(--b-tint) }
@@ -238,6 +244,7 @@
 <dialog class="sheet" id="sheet"></dialog>
 <script type="module">
 import { settle } from './split.js';
+import { fromSplitwise } from './splitwise.js';
 // ?demo swaps in an in-memory fake backend with sample data, for previewing the design. Nothing is saved.
 const DEMO = new URLSearchParams(location.search).has('demo');
 const { createClient } = await import(DEMO ? './demo-supabase.js' : 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm');
@@ -257,6 +264,12 @@ const noteCats = rows => rows.forEach(r => r.category && extraCats.add(r.categor
 const allCats = () => [...CATS, ...[...extraCats].filter(c => !(c in ICON)).sort((x, y) => x.localeCompare(y))];
 const icon = c => ICON[c] || '🏷️';
 const NEW_CAT = '+new';
+// Extra shared tabs, e.g. "Trip to JPN". book null = the Everyday tab. Gathered from saved entries like categories.
+const EVERYDAY = 'Everyday';
+const books = new Set();
+const noteBooks = rows => rows.forEach(r => r.book && books.add(r.book));
+const bookList = () => [...books].sort((x, y) => x.localeCompare(y));
+const bookHref = b => '#shared' + (b ? '/' + encodeURIComponent(b) : '');
 const PAGE = 1000;  // Supabase's default max rows per request
 // ponytail: email-only sign-in. Both accounts share this fixed password (set by SQL, see README), so anyone who
 // knows an invited email can sign in. To go back to sign-in links only, set this to '' (the link button stays).
@@ -380,8 +393,9 @@ async function start(user) {
   must(await sb.from('people').upsert({ id: me.id, name: me.email.split('@')[0] }, { onConflict: 'id', ignoreDuplicates: true }));
   await loadPeople();
   $('nav').hidden = $('out').hidden = false;
-  // ponytail: reads every entry's category once at sign-in; add a categories table if this ever gets slow
-  fetchAll(() => sb.from('entries').select('category').order('id')).then(noteCats).catch(err => noteError(err.message));
+  // ponytail: reads every entry's category and tab once at sign-in; add a lookup table if this ever gets slow
+  fetchAll(() => sb.from('entries').select('category,book').order('id'))
+    .then(rows => { noteCats(rows); noteBooks(rows); }).catch(err => noteError(err.message));
   route();
 }
 
@@ -448,15 +462,16 @@ function openProfile() {
 }
 
 // ── routing ─────────────────────────────────────────────────
-const VIEWS = { mine: () => entriesView(false), shared: () => entriesView(true), report: reportView, scan: scanView, issues: issuesView };
+const VIEWS = { mine: () => entriesView(false), shared: book => entriesView(true, book), report: reportView, scan: scanView, issues: issuesView };
 let lastPage = 'mine';  // the page a problem report is about
 function route() {
   if (!me) return;
-  const v = location.hash.slice(1) in VIEWS ? location.hash.slice(1) : 'mine';
+  const [page, ...rest] = location.hash.slice(1).split('/');
+  const v = page in VIEWS ? page : 'mine';
   if (v !== 'issues') lastPage = v;
   document.querySelectorAll('.tabs a').forEach(a => a.classList.toggle('on', a.hash === '#' + v));
   $('monthBox').hidden = v === 'scan' || v === 'issues';
-  VIEWS[v]().catch(err => {
+  Promise.resolve().then(() => VIEWS[v](rest.length ? decodeURIComponent(rest.join('/')) : null)).catch(err => {
     noteError(err.message);
     show(h('p', { className: 'msg err' }, 'Could not load: ' + err.message),
       h('button', { className: 'btn', onclick: () => reportProblem(`The ${v} page showed: Could not load: ${err.message}`) }, 'Report this problem'));
@@ -475,7 +490,7 @@ const splitBar = r => h('span', { className: 'split', role: 'img',
   ariaLabel: people.map((p, i) => `${p.name} ${i ? 100 - aPct(r) : aPct(r)}%`).join(', ') }, h('i', { style: `width:${aPct(r)}%` }));
 
 // ── add / edit sheet ────────────────────────────────────────
-function openSheet(shared, entry, done) {
+function openSheet(shared, entry, done, book = null) {
   const dlg = $('sheet');
   const amount = h('input', { className: 'big-amt', type: 'number', step: '0.01', min: '0.01', required: true, inputMode: 'decimal',
     placeholder: '0.00', ariaLabel: 'Amount', value: entry ? (entry.amount_cents / 100).toFixed(2) : '' });
@@ -491,6 +506,7 @@ function openSheet(shared, entry, done) {
     const typed = catNew.value.trim().replace(/\s+/g, ' ');
     return allCats().find(c => c.toLowerCase() === typed.toLowerCase()) ?? typed;
   };
+  const tab = select([['', EVERYDAY], ...bookList().map(b => [b, b])], entry ? entry.book ?? '' : book ?? '');
   const desc = h('input', { value: entry?.description ?? '', placeholder: 'What was it for?', maxLength: 200 });
   const date = h('input', { type: 'date', required: true, value: entry?.spent_on ?? today() });
   const paidBy = pills(people.map(p => [p.id, [avatar(p.id), p.name]]), entry?.paid_by ?? me.id, 'Paid by');
@@ -537,15 +553,16 @@ function openSheet(shared, entry, done) {
     onsubmit: safe(async e => {
       e.preventDefault();
       const row = { spent_on: date.value, kind: kind.val(), amount_cents: toCents(amount.value), category: category(),
-        description: desc.value.trim(), shared, paid_by: shared ? paidBy.val() : me.id, payer_pct: shared ? +pct.value : 50 };
+        description: desc.value.trim(), shared, book: shared && tab.value || null, paid_by: shared ? paidBy.val() : me.id, payer_pct: shared ? +pct.value : 50 };
       must(entry ? await sb.from('entries').update(row).eq('id', entry.id) : await sb.from('entries').insert(row));
       extraCats.add(row.category);
       dlg.close(); done();
     }) },
-    h('h2', {}, entry ? 'Edit entry' : shared ? `Add something you share with ${partner()?.name ?? 'your partner'}` : 'Add your own spending'),
+    h('h2', {}, entry ? 'Edit entry' : book ? `Add to ${book}` : shared ? `Add something you share with ${partner()?.name ?? 'your partner'}` : 'Add your own spending'),
     !entry && h('div', { className: 'scan-row' }, h('label', { className: 'btn quiet' }, photo, '📷 Scan a receipt'), scanMsg),
     amount, kind,
     field('Category', cat), catNewBox, field('What for', desc), field('Date', date),
+    shared && books.size > 0 && field('Tab', tab),
     shared && group('Paid by', paidBy),
     shared && group('Split', h('div', {}, pct, pctText)),
     h('div', { className: 'actions' },
@@ -557,34 +574,74 @@ function openSheet(shared, entry, done) {
 }
 
 // ── mine / shared lists ─────────────────────────────────────
-async function entriesView(shared) {
+async function entriesView(shared, book = null) {
   const m = $('month').value;
   let q = sb.from('entries').select('*').gte('spent_on', m + '-01').lt('spent_on', nextMonth(m))
     .order('spent_on', { ascending: false }).order('id', { ascending: false });
   q = shared ? q.eq('shared', true) : q.eq('shared', false).eq('owner', me.id);
-  const rows = must(await q);
-  noteCats(rows);
-  const reload = () => entriesView(shared);
+  const all = must(await q);
+  noteCats(all); noteBooks(all);
+  if (book) books.add(book);  // a brand-new tab has no entries yet
+  const rows = shared ? all.filter(r => (r.book ?? null) === book) : all;
+  const reload = () => entriesView(shared, book);
   const days = {};
   rows.forEach(r => (days[r.spent_on] ||= []).push(r));
   const income = sum(rows, 'income');
 
+  const newBook = () => {
+    const typed = window.prompt('Name the new shared tab, e.g. Trip to JPN')?.trim().replace(/\s+/g, ' ').slice(0, 40);
+    if (!typed) return;
+    const same = b => b.toLowerCase() === typed.toLowerCase();
+    location.hash = bookHref(same(EVERYDAY) ? null : bookList().find(same) ?? typed);
+  };
+  const swFile = h('input', { type: 'file', accept: '.csv,text/csv', className: 'vh',
+    onchange: safe(async e => { const f = e.target.files[0]; e.target.value = ''; if (f) await importSplitwise(f, book, reload); }) });
+
   show(
-    h('h1', { className: 'page-title' }, shared ? `Shared with ${partner()?.name ?? 'your partner'}` : 'Just yours, only you see these'),
+    shared && h('nav', { className: 'books', ariaLabel: 'Shared tabs' },
+      [null, ...bookList()].map(b => h('a', { href: bookHref(b), className: b === book ? 'on' : '', ariaCurrent: b === book ? 'page' : null }, b ?? EVERYDAY)),
+      h('button', { type: 'button', onclick: newBook }, '＋ New tab')),
+    h('h1', { className: 'page-title' }, book ? `${book}, shared with ${partner()?.name ?? 'your partner'}`
+      : shared ? `Shared with ${partner()?.name ?? 'your partner'}` : 'Just yours, only you see these'),
     rows.length ? [
       h('div', { className: 'sum' },
         h('div', {}, h('div', { className: 'big' }, fmt(sum(rows, 'expense'))), h('div', { className: 's' }, `spent in ${monthName(m)}`)),
         income > 0 && h('div', {}, h('div', { className: 'amt income', style: 'font-size:1.5rem' }, '+' + fmt(income)), h('div', { className: 's' }, 'received'))),
       Object.entries(days).map(([d, list]) => [
         h('h2', { className: 'day' }, dayName(d)),
-        h('div', { className: 'list' }, list.map(r => itemRow(r, () => openSheet(shared, r, reload),
+        h('div', { className: 'list' }, list.map(r => itemRow(r, () => openSheet(shared, r, reload, book),
           h('div', { className: 's' }, shared ? `${r.category}, ${name(r.paid_by)} paid` : r.category),
           shared && splitBar(r))))]),
     ] : h('div', { className: 'empty' },
-      h('div', { className: 'emo', ariaHidden: 'true' }, shared ? '🧺' : '👛'),
-      h('h2', {}, `Nothing ${shared ? 'shared' : 'here'} in ${monthName(m)} yet`),
+      h('div', { className: 'emo', ariaHidden: 'true' }, book ? '🧳' : shared ? '🧺' : '👛'),
+      h('h2', {}, `Nothing ${book ? 'in ' + book : shared ? 'shared' : 'here'} in ${monthName(m)} yet`),
       h('p', { className: 's' }, 'Tap + to add the first one.')),
-    h('button', { className: 'fab', ariaLabel: shared ? 'Add shared entry' : 'Add entry', onclick: () => openSheet(shared, null, reload) }, '+'));
+    shared && people.length === 2 && h('label', { className: 'btn quiet import' }, swFile, `Import a Splitwise CSV into ${book ?? EVERYDAY}`),
+    h('button', { className: 'fab', ariaLabel: shared ? `Add to ${book ?? 'shared'}` : 'Add entry', onclick: () => openSheet(shared, null, reload, book) }, '+'));
+}
+
+// Splitwise export → this tab. Rows already saved (same date, amount, description) are skipped, so re-importing is safe.
+async function importSplitwise(file, book, done) {
+  const sw = fromSplitwise(await file.text(), CURRENCY);
+  if (!sw.entries.length) return alert(`No ${CURRENCY} entries found in that file.`);
+  const [a, b] = people.map(p => p.id);
+  const ids = confirm(`In this Splitwise file, is "${sw.names[0]}" ${name(a)}?\n(OK = yes, Cancel = no, "${sw.names[0]}" is ${name(b)})`) ? [a, b] : [b, a];
+  const dates = sw.entries.map(r => r.spent_on).sort();
+  const key = r => `${r.spent_on}|${r.amount_cents}|${r.description}`;
+  const seen = new Set((await fetchAll(() => sb.from('entries').select('spent_on,amount_cents,description')
+    .eq('shared', true).gte('spent_on', dates[0]).lte('spent_on', dates.at(-1)).order('id'))).map(key));
+  const rows = sw.entries.filter(r => !seen.has(key(r))).map(r => ({ ...r, paid_by: ids[r.paid_by], book }));
+  if (!rows.length) return alert('Everything in that file is already saved.');
+  const bal = settle(sw.entries, 0, 1).bOwesA;
+  const owes = c => c === 0 ? 'all square' : c > 0 ? `${sw.names[1]} owes ${sw.names[0]} ${fmt(c)}` : `${sw.names[0]} owes ${sw.names[1]} ${fmt(-c)}`;
+  if (!confirm([`Import ${rows.length} entries (${dates[0]} to ${dates.at(-1)}) into ${book ?? EVERYDAY}?`,
+    `In this file, ${owes(bal)}` + (sw.total === null ? '.' : sw.total === bal ? ', same as Splitwise.' : `, but Splitwise says ${owes(sw.total)}.`),
+    sw.entries.length > rows.length && `${sw.entries.length - rows.length} already saved, skipped.`,
+    sw.skipped > 0 && `${sw.skipped} rows skipped (not ${CURRENCY}, or no amount).`].filter(Boolean).join('\n\n'))) return;
+  must(await sb.from('entries').insert(rows));
+  noteCats(rows);
+  alert(`Imported ${rows.length} entries. Check the Report for the balance.`);
+  done();
 }
 
 // ── month calendar (in the report) ──────────────────────────
@@ -607,7 +664,7 @@ function calendar(m, all) {
       Object.values(cells).forEach(c => c.classList.toggle('sel', c === cells[d]));
       detail.replaceChildren(...(byDay[d] ? [h('h3', { className: 'day' }, dayName(d)),
         h('div', { className: 'list' }, byDay[d].map(r => itemRow(r, () => openSheet(r.shared, r, reportView),
-          h('div', { className: 's' }, r.shared ? `Shared, ${name(r.paid_by)} paid` : `${r.category}, just yours`))))] : []));
+          h('div', { className: 's' }, r.shared ? `${r.book ?? 'Shared'}, ${name(r.paid_by)} paid` : `${r.category}, just yours`))))] : []));
     };
     const day = n => {
       const d = `${m}-${String(n).padStart(2, '0')}`, list = byDay[d] || [];
@@ -644,7 +701,7 @@ async function reportView() {
   }
   const [a, b] = people.map(p => p.id), [A, B] = people.map(p => p.name);
   const month = must(await sb.from('entries').select('*').gte('spent_on', m + '-01').lt('spent_on', end).order('spent_on').order('id'));
-  noteCats(month);
+  noteCats(month); noteBooks(month);
   const shared = month.filter(r => r.shared), mine = month.filter(r => !r.shared);
   const s = settle(shared, a, b);
   const spend = settle(shared.filter(r => r.category !== SETTLE), a, b);
@@ -699,7 +756,7 @@ async function reportView() {
     shared.length ? h('div', { className: 'list' }, s.rows.map(r => itemRow(r, () => openSheet(true, r, reportView),
       h('div', { className: 'chips' },
         h('span', { className: 'chip p-a' }, `${A} ${fmt(r.aShare)}`), h('span', { className: 'chip p-b' }, `${B} ${fmt(r.bShare)}`)),
-      h('div', { className: 's' }, `${name(r.paid_by)} paid`))))
+      h('div', { className: 's' }, `${name(r.paid_by)} paid` + (r.book ? `, ${r.book}` : '')))))
       : h('p', { className: 's msg' }, `Nothing shared in ${monthName(m)}.`),
 
     h('h2', { className: 'sec' }, 'Shared spending by category'),
@@ -721,9 +778,9 @@ async function downloadCsv() {
   const rows = await fetchAll(() => sb.from('entries').select('*').order('spent_on').order('id'));
   // quote fields; prefix formula-like text so spreadsheets don't execute it
   const cell = v => { let s = String(v ?? ''); if (/^[=+\-@]/.test(s)) s = "'" + s; return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
-  const lines = [['date', 'scope', 'owner', 'type', 'amount', 'category', 'description', 'paid_by', 'payer_pct'],
+  const lines = [['date', 'scope', 'owner', 'type', 'amount', 'category', 'description', 'paid_by', 'payer_pct', 'tab'],
     ...rows.map(r => [r.spent_on, r.shared ? 'shared' : 'personal', name(r.owner), r.kind, (r.amount_cents / 100).toFixed(2),
-      r.category, r.description, r.shared ? name(r.paid_by) : '', r.shared ? r.payer_pct : ''])];
+      r.category, r.description, r.shared ? name(r.paid_by) : '', r.shared ? r.payer_pct : '', r.shared ? r.book ?? EVERYDAY : ''])];
   const url = URL.createObjectURL(new Blob([lines.map(l => l.map(cell).join(',')).join('\n')], { type: 'text/csv' }));
   h('a', { href: url, download: `spending-${today()}.csv` }).click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);

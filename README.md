@@ -12,6 +12,8 @@ Static `index.html` on GitHub Pages, with Supabase (free tier) for the database 
 2. **SQL Editor:** paste and run `schema.sql`, then add the two people who may use the app (lowercase emails):
    `insert into members (email) values ('you@example.com'), ('partner@example.com');`
    Only these emails can see or change any data, even if sign-ups were ever turned back on.
+   Already set up before shared tabs existed? Run this once:
+   `alter table entries add column book text check (book is null or (shared and char_length(book) between 1 and 40));`
 3. **Authentication → Sign In / Providers:** turn **off** "Allow new users to sign up". Keep Email enabled.
    This matters: shared rows are visible to every signed-in user.
 4. **Authentication → URL Configuration:** set Site URL to `https://allofmeng.github.io/personalspending/`
@@ -37,6 +39,12 @@ your avatar.
   The photo is cropped and shrunk in the browser (about 10 KB) and stored on your row in `people`.
 - **Mine:** personal spending and income. Only you can see it.
 - **Shared:** joint entries. Set who paid and the payer's share (50% = even split, 0% = paid entirely for the other person).
+- **Shared tabs:** Everyday plus any you add with **＋ New tab** (e.g. "Trip to JPN"). A tab both of you see once it has
+  an entry. Move an entry between tabs in its edit sheet. The Report and balance cover all tabs together.
+- **Import a Splitwise CSV** (bottom of a shared tab): Splitwise → group → Export as spreadsheet. It asks which name is
+  you, shows the balance it will produce (checked against Splitwise's total), and skips rows already saved.
+  Splitwise categories map to the app's (Dining out → Food & Drink, Payment → Settlement, …). A row where nobody owes
+  anything is saved as paid by the first person at 100%, because the file doesn't say who paid.
 - **Report:** per-item split for the month, who owes whom this month, and the running balance.
   **Settle up** records the repayment as a shared "Settlement" entry. **Download all (CSV)** is your backup.
 - **Report a problem** (in the You sheet, or offered when something fails): a description and up to 3 screenshots,
