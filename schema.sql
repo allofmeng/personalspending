@@ -28,6 +28,7 @@ create table entries (
   spent_on     date not null,
   paid_by      uuid not null default auth.uid() references people,  -- shared rows: who paid / received
   payer_pct    integer not null default 50 check (payer_pct between 0 and 100),  -- payer's share of it
+  book         text check (book is null or (shared and char_length(book) between 1 and 40)),  -- shared tab, e.g. 'Trip to JPN'; null = Everyday
   created_at   timestamptz not null default now()
 );
 create index on entries (spent_on);
