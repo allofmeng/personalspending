@@ -121,6 +121,9 @@
   .big-amt { -moz-appearance: textfield } .big-amt::-webkit-inner-spin-button { -webkit-appearance: none }
   .sheet .seg { margin-bottom: 1rem }
   .actions { display: flex; gap: .5rem; justify-content: flex-end; margin-top: 1.25rem }
+  .scan-row { margin-bottom: .5rem }
+  .scan-row .btn { display: inline-block; background: var(--butter) }
+  .scan-row p { margin: .4rem 0 0 }
   @media (max-width: 36rem) {
     dialog.sheet { width: 100%; max-width: 100%; margin: auto 0 0; border-radius: 28px 28px 0 0 }
     dialog.sheet form { padding-bottom: max(1.4rem, env(safe-area-inset-bottom)) }
@@ -461,6 +464,30 @@ function openSheet(shared, entry, done) {
   pct.oninput = paidBy.onchange = showPct;
   showPct();
 
+  // 📷 one receipt → fills this form; you check it and tap Add
+  const photo = h('input', { type: 'file', accept: 'image/*', className: 'vh' });
+  const scanMsg = h('p', { className: 's', role: 'status' });
+  photo.onchange = async () => {
+    const f = photo.files[0], key = localStorage.getItem('gemini_key');
+    photo.value = '';
+    if (!f) return;
+    if (!key) return scanMsg.replaceChildren('Receipt scanning needs a Gemini key. ',
+      h('a', { href: '#scan', onclick: () => dlg.close() }, 'Add it on the Scan page'), '.');
+    scanMsg.textContent = 'Reading the receipt…';
+    try {
+      const [t] = parseTx(await gemini(f, key, receiptPrompt()));
+      amount.value = (t.amount_cents / 100).toFixed(2);
+      desc.value = t.description;
+      date.value = t.spent_on;
+      cat.value = t.category;
+      kind.querySelector(`input[value="${t.kind}"]`).checked = true;
+      scanMsg.textContent = `Filled in from the receipt. Check it, then tap Add.`;
+    } catch (err) {
+      noteError(err.message);
+      scanMsg.textContent = 'Could not read that receipt: ' + err.message;
+    }
+  };
+
   const del = safe(async () => {
     if (!confirm(`Delete "${entry.description || entry.category}" (${fmt(entry.amount_cents)})?`)) return;
     must(await sb.from('entries').delete().eq('id', entry.id));
@@ -475,6 +502,7 @@ function openSheet(shared, entry, done) {
       dlg.close(); done();
     }) },
     h('h2', {}, entry ? 'Edit entry' : shared ? `Add something you share with ${partner()?.name ?? 'your partner'}` : 'Add your own spending'),
+    !entry && h('div', { className: 'scan-row' }, h('label', { className: 'btn quiet' }, photo, '📷 Scan a receipt'), scanMsg),
     amount, kind,
     field('Category', cat), field('What for', desc), field('Date', date),
     shared && group('Paid by', paidBy),
@@ -664,13 +692,19 @@ const prompt = () => `Extract every transaction visible in this banking or payme
 amount: positive number, no currency symbol. type: "expense" or "income".
 category: exactly one of ${CATS.join(', ')}. date: from the screenshot, else ${today()}.`;
 
-async function gemini(file, key) {
+const receiptPrompt = () => `This is a photo of one receipt. Return a JSON array with ONE object for the whole receipt:
+[{"description":"Shop name","amount":123.4,"type":"expense","category":"Groceries","date":"YYYY-MM-DD"}].
+description: the shop or merchant name, short. amount: the final total paid, after tax, discounts and tips,
+as a positive number with no currency symbol. type: "expense", or "income" for a refund.
+category: exactly one of ${CATS.join(', ')}. date: the receipt's date, else ${today()}.`;
+
+async function gemini(file, key, text = prompt()) {
   const b64 = await new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result.split(',')[1]); r.onerror = no; r.readAsDataURL(file); });
   let last;
   for (const model of GEMINI_MODELS) {
     const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
       method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
-      body: JSON.stringify({ contents: [{ parts: [{ text: prompt() }, { inline_data: { mime_type: file.type, data: b64 } }] }],
+      body: JSON.stringify({ contents: [{ parts: [{ text }, { inline_data: { mime_type: file.type, data: b64 } }] }],
         generationConfig: { temperature: 0.1, responseMimeType: 'application/json' } }) });
     const j = await res.json();
     if (res.ok) return j.candidates?.[0]?.content?.parts?.[0]?.text ?? '[]';
@@ -757,7 +791,8 @@ async function scanView() {
   const drop = h('label', { className: 'drop' }, file,
     h('span', { className: 'emo', ariaHidden: 'true' }, '📸'),
     h('strong', {}, 'Choose a screenshot'),
-    h('span', { className: 's' }, 'from your bank, Octopus or PayMe. Or drop it here.'));
+    h('span', { className: 's' }, 'from your bank, Octopus or PayMe, with one or more transactions. Or drop it here.'),
+    h('span', { className: 's' }, 'Just one receipt? Tap + on Mine or Shared, then 📷 Scan a receipt.'));
   drop.ondragover = e => { e.preventDefault(); drop.classList.add('over'); };
   drop.ondragleave = () => drop.classList.remove('over');
   drop.ondrop = e => { e.preventDefault(); drop.classList.remove('over'); scan(e.dataTransfer.files[0]); };
