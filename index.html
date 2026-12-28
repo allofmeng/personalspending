@@ -251,6 +251,12 @@ const ICON = { Bills: '🏠', Subscriptions: '📺', Entertainment: '🎬', 'Foo
   Savings: '🏦', Shopping: '🛍️', Transport: '🚌', Travel: '✈️', Business: '💼', Gifts: '🎁', Income: '💰', Settlement: '🤝' };
 const SETTLE = 'Settlement';
 const CATS = Object.keys(ICON).filter(c => c !== SETTLE);
+// Categories either of you made up yourselves; gathered from saved entries, so both of you see them.
+const extraCats = new Set();
+const noteCats = rows => rows.forEach(r => r.category && extraCats.add(r.category));
+const allCats = () => [...CATS, ...[...extraCats].filter(c => !(c in ICON)).sort((x, y) => x.localeCompare(y))];
+const icon = c => ICON[c] || '🏷️';
+const NEW_CAT = '+new';
 const PAGE = 1000;  // Supabase's default max rows per request
 // ponytail: email-only sign-in. Both accounts share this fixed password (set by SQL, see README), so anyone who
 // knows an invited email can sign in. To go back to sign-in links only, set this to '' (the link button stays).
@@ -374,6 +380,8 @@ async function start(user) {
   must(await sb.from('people').upsert({ id: me.id, name: me.email.split('@')[0] }, { onConflict: 'id', ignoreDuplicates: true }));
   await loadPeople();
   $('nav').hidden = $('out').hidden = false;
+  // ponytail: reads every entry's category once at sign-in; add a categories table if this ever gets slow
+  fetchAll(() => sb.from('entries').select('category').order('id')).then(noteCats).catch(err => noteError(err.message));
   route();
 }
 
@@ -458,7 +466,7 @@ function route() {
 // ── one entry row ───────────────────────────────────────────
 function itemRow(r, onclick, sub, extra) {
   return h(onclick ? 'button' : 'div', { className: 'item', ...(onclick && { type: 'button', onclick }) },
-    h('span', { className: 'emo', ariaHidden: 'true' }, ICON[r.category] || '💳'),
+    h('span', { className: 'emo', ariaHidden: 'true' }, icon(r.category)),
     h('div', {}, h('div', { className: 't' }, r.description || r.category), sub),
     h('div', { className: 'amt ' + r.kind }, (r.kind === 'income' ? '+' : '') + fmt(r.amount_cents), extra));
 }
@@ -472,7 +480,17 @@ function openSheet(shared, entry, done) {
   const amount = h('input', { className: 'big-amt', type: 'number', step: '0.01', min: '0.01', required: true, inputMode: 'decimal',
     placeholder: '0.00', ariaLabel: 'Amount', value: entry ? (entry.amount_cents / 100).toFixed(2) : '' });
   const kind = pills([['expense', 'Spent'], ['income', 'Received']], entry?.kind ?? 'expense', 'Type');
-  const cat = select((shared ? [...CATS, SETTLE] : CATS).map(c => [c, `${ICON[c]}  ${c}`]), entry?.category ?? CATS[0]);
+  if (entry) extraCats.add(entry.category);
+  const catNew = h('input', { maxLength: 40, placeholder: 'Name the new category', ariaLabel: 'New category name' });
+  const catNewBox = h('div', { className: 'f', hidden: true }, catNew);
+  const cat = select([...(shared ? [...allCats(), SETTLE] : allCats()).map(c => [c, `${icon(c)}  ${c}`]), [NEW_CAT, '＋  New category…']],
+    entry?.category ?? CATS[0], v => { catNewBox.hidden = v !== NEW_CAT; catNew.required = v === NEW_CAT; if (v === NEW_CAT) catNew.focus(); });
+  // "groceries" becomes the existing "Groceries" rather than a near-duplicate
+  const category = () => {
+    if (cat.value !== NEW_CAT) return cat.value;
+    const typed = catNew.value.trim().replace(/\s+/g, ' ');
+    return allCats().find(c => c.toLowerCase() === typed.toLowerCase()) ?? typed;
+  };
   const desc = h('input', { value: entry?.description ?? '', placeholder: 'What was it for?', maxLength: 200 });
   const date = h('input', { type: 'date', required: true, value: entry?.spent_on ?? today() });
   const paidBy = pills(people.map(p => [p.id, [avatar(p.id), p.name]]), entry?.paid_by ?? me.id, 'Paid by');
@@ -501,6 +519,7 @@ function openSheet(shared, entry, done) {
       desc.value = t.description;
       date.value = t.spent_on;
       cat.value = t.category;
+      catNewBox.hidden = true; catNew.required = false;
       kind.querySelector(`input[value="${t.kind}"]`).checked = true;
       scanMsg.textContent = `Filled in from the receipt. Check it, then tap Add.`;
     } catch (err) {
@@ -517,15 +536,16 @@ function openSheet(shared, entry, done) {
   dlg.replaceChildren(h('form', {
     onsubmit: safe(async e => {
       e.preventDefault();
-      const row = { spent_on: date.value, kind: kind.val(), amount_cents: toCents(amount.value), category: cat.value,
+      const row = { spent_on: date.value, kind: kind.val(), amount_cents: toCents(amount.value), category: category(),
         description: desc.value.trim(), shared, paid_by: shared ? paidBy.val() : me.id, payer_pct: shared ? +pct.value : 50 };
       must(entry ? await sb.from('entries').update(row).eq('id', entry.id) : await sb.from('entries').insert(row));
+      extraCats.add(row.category);
       dlg.close(); done();
     }) },
     h('h2', {}, entry ? 'Edit entry' : shared ? `Add something you share with ${partner()?.name ?? 'your partner'}` : 'Add your own spending'),
     !entry && h('div', { className: 'scan-row' }, h('label', { className: 'btn quiet' }, photo, '📷 Scan a receipt'), scanMsg),
     amount, kind,
-    field('Category', cat), field('What for', desc), field('Date', date),
+    field('Category', cat), catNewBox, field('What for', desc), field('Date', date),
     shared && group('Paid by', paidBy),
     shared && group('Split', h('div', {}, pct, pctText)),
     h('div', { className: 'actions' },
@@ -543,6 +563,7 @@ async function entriesView(shared) {
     .order('spent_on', { ascending: false }).order('id', { ascending: false });
   q = shared ? q.eq('shared', true) : q.eq('shared', false).eq('owner', me.id);
   const rows = must(await q);
+  noteCats(rows);
   const reload = () => entriesView(shared);
   const days = {};
   rows.forEach(r => (days[r.spent_on] ||= []).push(r));
@@ -623,6 +644,7 @@ async function reportView() {
   }
   const [a, b] = people.map(p => p.id), [A, B] = people.map(p => p.name);
   const month = must(await sb.from('entries').select('*').gte('spent_on', m + '-01').lt('spent_on', end).order('spent_on').order('id'));
+  noteCats(month);
   const shared = month.filter(r => r.shared), mine = month.filter(r => !r.shared);
   const s = settle(shared, a, b);
   const spend = settle(shared.filter(r => r.category !== SETTLE), a, b);
@@ -654,7 +676,7 @@ async function reportView() {
     rows.filter(r => r.kind === 'expense' && r.category !== SETTLE).forEach(r => cats[r.category] = (cats[r.category] || 0) + r.amount_cents);
     const list = Object.entries(cats).sort((x, y) => y[1] - x[1]);
     return list.map(([c, v]) => h('div', { className: 'bar' },
-      h('span', { ariaHidden: 'true' }, ICON[c] || '💳'),
+      h('span', { ariaHidden: 'true' }, icon(c)),
       h('div', {}, h('div', { className: 'bl' }, h('span', {}, c), h('span', { className: 'amt' }, fmt(v))),
         h('div', { className: 'track' }, h('i', { style: `width:${v / list[0][1] * 100}%` })))));
   };
@@ -711,13 +733,13 @@ async function downloadCsv() {
 const prompt = () => `Extract every transaction visible in this banking or payment screenshot as a JSON array like
 [{"description":"Merchant","amount":12.5,"type":"expense","category":"Food & Drink","date":"YYYY-MM-DD"}].
 amount: positive number, no currency symbol. type: "expense" or "income".
-category: exactly one of ${CATS.join(', ')}. date: from the screenshot, else ${today()}.`;
+category: exactly one of ${allCats().join(', ')}. date: from the screenshot, else ${today()}.`;
 
 const receiptPrompt = () => `This is a photo of one receipt. Return a JSON array with ONE object for the whole receipt:
 [{"description":"Shop name","amount":123.4,"type":"expense","category":"Groceries","date":"YYYY-MM-DD"}].
 description: the shop or merchant name, short. amount: the final total paid, after tax, discounts and tips,
 as a positive number with no currency symbol. type: "expense", or "income" for a refund.
-category: exactly one of ${CATS.join(', ')}. date: the receipt's date, else ${today()}.`;
+category: exactly one of ${allCats().join(', ')}. date: the receipt's date, else ${today()}.`;
 
 async function gemini(file, key, text = prompt()) {
   const b64 = await new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result.split(',')[1]); r.onerror = no; r.readAsDataURL(file); });
@@ -743,7 +765,7 @@ function parseTx(text) {
     description: String(t.description ?? t.item ?? t.name ?? ''),
     amount_cents: Math.round(Math.abs(parseFloat(String(t.amount).replace(/[^0-9.-]/g, '')) || 0) * 100),
     kind: t.type === 'income' ? 'income' : 'expense',
-    category: CATS.includes(t.category) ? t.category : 'Shopping',
+    category: allCats().includes(t.category) ? t.category : 'Shopping',
   }));
 }
 
@@ -783,7 +805,7 @@ async function review(rows, out) {
         h('div', { className: 'more' },
           h('input', { className: 'field', type: 'date', value: r.spent_on, ariaLabel: 'Date', onchange: e => r.spent_on = e.target.value }),
           Object.assign(select([['expense', 'Spent'], ['income', 'Received']], r.kind, v => r.kind = v), { className: 'field', ariaLabel: 'Type' }),
-          Object.assign(select(CATS.map(c => [c, `${ICON[c]}  ${c}`]), r.category, v => r.category = v), { className: 'field grow', ariaLabel: 'Category' }),
+          Object.assign(select(allCats().map(c => [c, `${icon(c)}  ${c}`]), r.category, v => r.category = v), { className: 'field grow', ariaLabel: 'Category' }),
           r.dup && h('span', { className: 'chip warn' }, 'Looks already saved')));
       return card;
     })),
