@@ -17,6 +17,15 @@ add({ spent_on: `${m}-09`, kind: 'expense', amount_cents: 9500, category: 'Healt
 add({ spent_on: `${m}-12`, kind: 'expense', amount_cents: 32000, category: 'Entertainment', description: 'Concert tickets', shared: true, paid_by: 'u-bob' });
 add({ spent_on: `${m}-14`, kind: 'expense', amount_cents: 28000, category: 'Travel', description: 'Shinkansen', shared: true, book: 'Trip to JPN', paid_by: 'u-bob' });
 add({ spent_on: new Date().toLocaleDateString('en-CA'), kind: 'expense', amount_cents: 6500, category: 'Food & Drink', description: 'Lunch' });
+// five earlier months, so the report has something to compare
+for (let i = 1; i <= 5; i++) {
+  const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() - i);
+  const past = d.toLocaleDateString('en-CA').slice(0, 7);
+  add({ spent_on: `${past}-03`, kind: 'expense', amount_cents: 90000 + i * 9000, category: 'Bills', description: 'Electricity', shared: true });
+  add({ spent_on: `${past}-08`, kind: 'expense', amount_cents: 82000 - i * 7000, category: 'Groceries', description: 'Wellcome', shared: true, paid_by: 'u-bob' });
+  if (i % 2) add({ spent_on: `${past}-20`, kind: 'expense', amount_cents: 30000 + i * 4000, category: 'Food & Drink', description: 'Dinner out', shared: true });
+  add({ spent_on: `${past}-12`, kind: 'expense', amount_cents: 9000 + i * 1500, category: 'Shopping', description: 'Clothes' });
+}
 
 class Query {
   constructor(table) { this.table = table; this.filters = []; this.orders = []; this.op = 'select'; }

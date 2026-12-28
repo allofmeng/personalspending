@@ -47,6 +47,8 @@ your avatar.
   anything is saved as paid by the first person at 100%, because the file doesn't say who paid.
 - **Report:** per-item split for the month, who owes whom this month, and the running balance.
   **Settle up** records the repayment as a shared "Settlement" entry. **Download all (CSV)** is your backup.
+  Tap a category bar to see its expenses. **Compare months** shows each category against last month, a six-month
+  chart (all or one category; tap a month for its expenses), and a category-by-month table.
 - **Report a problem** (in the You sheet, or offered when something fails): a description and up to 3 screenshots,
   plus the page, browser, screen size and recent app errors. Both people see the list; **Copy for GitHub** makes an issue body.
 - **Scan:** upload a screenshot (needs your own free Gemini key from aistudio.google.com, kept in your browser)
@@ -65,4 +67,5 @@ Add `?demo` to the URL to use a fake in-memory backend with sample data (`demo-s
 ```sh
 python3 -m http.server 8000   # then open http://localhost:8000
 node split.test.mjs           # split-math self-check
+node trend.test.mjs           # month-comparison self-check
 ```

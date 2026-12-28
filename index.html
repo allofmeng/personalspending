@@ -168,6 +168,26 @@
   .lines .amt { padding-left: 1rem; text-align: right }
   .lines .all { font-weight: 700; border-top: 2px solid var(--butter-deep); padding-top: .35rem }
 
+  /* report month comparison */
+  .cmp { display: grid; gap: .8rem; background: var(--paper); border-radius: 22px; padding: 1rem 1.1rem; --past: #9A8FAB }
+  .cmp .seg span { padding: .4rem .5rem; font-size: .9rem; text-align: center }
+  .cmp .legend, .cmp p { margin: 0 }
+  .cmp .now { background: var(--ink) } .cmp .past { background: var(--past) }
+  .vs { display: grid; gap: .9rem }
+  .vs .bl { display: flex; justify-content: space-between; gap: .5rem }
+  .vs i { display: block; height: .5rem; min-width: 2px; border-radius: 0 4px 4px 0; margin-top: 2px }
+  .cols { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); margin-top: .8rem }
+  .col { display: grid; grid-template-rows: 1.4rem 9rem auto; justify-items: center; padding: .2rem 0; border: 0; border-radius: 10px; background: none; cursor: pointer }
+  .col:hover, .col.sel { background: var(--cream) }
+  .col .plot { display: flex; align-items: flex-end; justify-content: center; width: 100%; border-bottom: 1px solid var(--butter-deep) }
+  .col i { width: 24px; border-radius: 4px 4px 0 0 }
+  .col .amt, .col .s { font-size: .8rem }
+  .heat { overflow-x: auto }
+  .heat table { width: 100%; border-collapse: separate; border-spacing: 2px; font-size: .8rem }
+  .heat th { font-weight: 500; text-align: left } .heat thead th:not(:first-child), .heat td { text-align: right }
+  .heat td { padding: .35rem .25rem; border-radius: 5px; font-variant-numeric: tabular-nums; white-space: nowrap }
+  .heat tfoot :is(th, td) { font-weight: 700 }
+
   /* report calendar: personal chips carry your colour, shared chips carry both */
   .cal { background: var(--paper); border-radius: 22px; padding: .6rem }
   .cal-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 3px }
@@ -248,6 +268,7 @@
 <dialog class="sheet" id="sheet"></dialog>
 <script type="module">
 import { settle } from './split.js';
+import { byMonth, change } from './trend.js';
 import { fromSplitwise } from './splitwise.js';
 // ?demo swaps in an in-memory fake backend with sample data, for previewing the design. Nothing is saved.
 const DEMO = new URLSearchParams(location.search).has('demo');
@@ -705,6 +726,87 @@ function calendar(m, all) {
     grid), detail];
 }
 
+// ── month against month ─────────────────────────────────────
+// rows: expenses of the last few months, settlements left out. months: oldest first, the report's month last.
+function compareMonths(rows, months) {
+  const m = months.at(-1), prev = months.at(-2);
+  const label = (x, month = 'short') => new Date(x + '-01T00:00').toLocaleDateString(undefined, { month });
+  const saved = (key, opts) => { const v = localStorage.getItem(key); return opts.some(o => o[0] === v) ? v : opts[0][0]; };
+  const scopes = [['shared', 'Shared'], ['mine', 'Yours']];
+  const views = [['vs', '2 months'], ['cols', '6 months'], ['table', 'Table']];
+  const scope = pills(scopes, saved('cmp_scope', scopes), 'Whose spending');
+  const view = pills(views, saved('cmp_view', views), 'Chart');
+  const out = h('div'), detail = h('div');
+  const total = (cats, i) => cats.reduce((t, c) => t + c.vals[i], 0);
+  let cat = '';  // '' is every category; kept when the scope changes
+
+  const versus = cats => {
+    const list = cats.filter(c => c.vals.at(-1) || c.vals.at(-2)), max = Math.max(...list.flatMap(c => c.vals.slice(-2)));
+    const says = (now, before) => {
+      const { diff, pct } = change(now, before);
+      if (!diff) return `Same as ${monthName(prev)}`;
+      if (pct === null) return `Nothing in ${monthName(prev)}`;
+      return `${diff > 0 ? '▲' : '▼'} ${fmt(Math.abs(diff))} ${diff > 0 ? 'more' : 'less'} (${Math.abs(pct)}%), was ${fmt(before)}`;
+    };
+    const now = total(cats, months.length - 1), before = total(cats, months.length - 2);
+    if (!list.length) return h('p', { className: 's' }, `Nothing in ${monthName(prev)} or ${monthName(m)}.`);
+    return h('div', { className: 'vs' },
+      h('div', {}, h('div', { className: 'bl' }, h('b', {}, 'Total'), h('span', { className: 'amt' }, fmt(now))),
+        h('div', { className: 's' }, says(now, before))),
+      h('div', { className: 'legend' }, h('span', {}, h('i', { className: 'now' }), monthName(m)), h('span', {}, h('i', { className: 'past' }), monthName(prev))),
+      list.map(({ cat, vals }) => {
+        const [before, now] = vals.slice(-2);
+        const bar = (v, cls) => v > 0 && h('i', { className: cls, style: `width:${v / max * 100}%` });
+        return h('div', {}, h('div', { className: 'bl' }, h('span', {}, `${icon(cat)} ${cat}`), h('span', { className: 'amt' }, fmt(now))),
+          bar(now, 'now'), bar(before, 'past'), h('div', { className: 's' }, says(now, before)));
+      }));
+  };
+
+  const columns = (cats, mine) => {
+    if (!cats.some(c => c.cat === cat)) cat = '';
+    const chosen = cats.filter(c => !cat || c.cat === cat), totals = months.map((_, i) => total(chosen, i)), max = Math.max(1, ...totals);
+    const pick = (x, btn) => {
+      const list = mine.filter(r => r.spent_on.startsWith(x) && (!cat || r.category === cat)), again = btn.classList.contains('sel');
+      btn.parentNode.querySelectorAll('.sel').forEach(el => el.classList.remove('sel'));
+      if (again) return detail.replaceChildren();
+      btn.classList.add('sel');
+      detail.replaceChildren(h('h3', { className: 'day' }, `${label(x, 'long')}${cat ? ', ' + cat : ''}`), list.length
+        ? h('div', { className: 'list' }, list.map(r => itemRow(r, () => openSheet(r.shared, r, reportView),
+          h('div', { className: 's' }, `${dayName(r.spent_on)}, ${r.shared ? `${name(r.paid_by)} paid` : r.category}`))))
+        : h('p', { className: 's msg' }, 'Nothing spent.'));
+    };
+    return [field('Category', select([['', 'All categories'], ...cats.map(c => [c.cat, `${icon(c.cat)}  ${c.cat}`])], cat, v => { cat = v; draw(); })),
+      h('div', { className: 'cols' }, months.map((x, i) => {
+        const btn = h('button', { type: 'button', className: 'col', title: fmt(totals[i]), ariaLabel: `${label(x, 'long')}: ${fmt(totals[i])}. Show expenses` },
+          h('span', { className: 'amt' }, short(totals[i] / 100)),
+          h('span', { className: 'plot' }, h('i', { className: x === m ? 'now' : 'past', style: `height:${totals[i] / max * 100}%` })),
+          h('span', { className: 's' }, label(x)));
+        btn.onclick = () => pick(x, btn);
+        return btn;
+      })),
+      h('p', { className: 's' }, 'Tap a month to see its expenses.')];
+  };
+
+  const table = cats => [h('div', { className: 'heat' }, h('table', {},
+    h('thead', {}, h('tr', {}, h('th', { scope: 'col' }, 'Category'), months.map(x => h('th', { scope: 'col' }, label(x))))),
+    h('tbody', {}, cats.map(({ cat, vals }) => h('tr', {}, h('th', { scope: 'row' }, cat), vals.map(v =>
+      h('td', { title: fmt(v), style: `background:color-mix(in srgb, var(--butter-deep) ${v / Math.max(...vals) * 100}%, white)` }, v ? short(v / 100) : '–'))))),
+    h('tfoot', {}, h('tr', {}, h('th', { scope: 'row' }, 'Total'), months.map((_, i) => h('td', {}, short(total(cats, i) / 100))))))),
+    h('p', { className: 's' }, 'Darker means a higher month for that category.')];
+
+  function draw() {
+    const mine = rows.filter(r => r.shared === (scope.val() === 'shared')), cats = byMonth(mine, months);
+    detail.replaceChildren();
+    out.replaceChildren(...[cats.length ? { vs: versus, cols: columns, table }[view.val()](cats, mine)
+      : h('p', { className: 's' }, 'No spending in these six months.')].flat());
+  }
+  scope.onchange = () => { localStorage.setItem('cmp_scope', scope.val()); draw(); };
+  view.onchange = () => { localStorage.setItem('cmp_view', view.val()); draw(); };
+  draw();
+  return [h('div', { className: 'cmp' }, scope, view, out,
+    m === today().slice(0, 7) && h('p', { className: 's' }, `${monthName(m)} isn't over yet, so its totals can still grow.`)), detail];
+}
+
 // ── month-end report ────────────────────────────────────────
 async function reportView() {
   const m = $('month').value, end = nextMonth(m);
@@ -713,7 +815,9 @@ async function reportView() {
       h('h2', {}, 'Waiting for your partner'), h('p', { className: 's' }, 'The report appears once both of you have signed in.')));
   }
   const [a, b] = people.map(p => p.id), [A, B] = people.map(p => p.name);
-  const month = must(await sb.from('entries').select('*').gte('spent_on', m + '-01').lt('spent_on', end).order('spent_on').order('id'));
+  const months = [-5, -4, -3, -2, -1, 0].map(d => shiftMonth(m, d));
+  const recent = await fetchAll(() => sb.from('entries').select('*').gte('spent_on', months[0] + '-01').lt('spent_on', end).order('spent_on').order('id'));
+  const month = recent.filter(r => r.spent_on.startsWith(m));
   noteCats(month); noteBooks(month);
   const shared = month.filter(r => r.shared), mine = month.filter(r => !r.shared);
   const s = settle(shared, a, b);
@@ -787,6 +891,9 @@ async function reportView() {
         line('All in', fmt(mySpent + myShare), 'all'),
         myIncome > 0 && line('Received', '+' + fmt(myIncome), 'income'))),
     h('p', { className: 's msg' }, 'Only you see this section.'),
+
+    h('h2', { className: 'sec' }, 'Compare months'),
+    compareMonths(recent.filter(r => r.kind === 'expense' && r.category !== SETTLE), months),
     h('button', { className: 'btn quiet', onclick: safe(downloadCsv) }, 'Download all entries (CSV)'));
 }
 
