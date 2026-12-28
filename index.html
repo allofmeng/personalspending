@@ -270,6 +270,13 @@ const books = new Set();
 const noteBooks = rows => rows.forEach(r => r.book && books.add(r.book));
 const bookList = () => [...books].sort((x, y) => x.localeCompare(y));
 const bookHref = b => '#shared' + (b ? '/' + encodeURIComponent(b) : '');
+// A typed tab name → the existing tab in any case, null for Everyday, or the new name. undefined if blank.
+const toBook = typed => {
+  const t = typed?.trim().replace(/\s+/g, ' ').slice(0, 40);
+  if (!t) return undefined;
+  const same = b => b.toLowerCase() === t.toLowerCase();
+  return same(EVERYDAY) ? null : bookList().find(same) ?? t;
+};
 const PAGE = 1000;  // Supabase's default max rows per request
 // ponytail: email-only sign-in. Both accounts share this fixed password (set by SQL, see README), so anyone who
 // knows an invited email can sign in. To go back to sign-in links only, set this to '' (the link button stays).
@@ -589,10 +596,8 @@ async function entriesView(shared, book = null) {
   const income = sum(rows, 'income');
 
   const newBook = () => {
-    const typed = window.prompt('Name the new shared tab, e.g. Trip to JPN')?.trim().replace(/\s+/g, ' ').slice(0, 40);
-    if (!typed) return;
-    const same = b => b.toLowerCase() === typed.toLowerCase();
-    location.hash = bookHref(same(EVERYDAY) ? null : bookList().find(same) ?? typed);
+    const b = toBook(window.prompt('Name the new shared tab, e.g. Trip to JPN'));
+    if (b !== undefined) location.hash = bookHref(b);
   };
   const swFile = h('input', { type: 'file', accept: '.csv,text/csv', className: 'vh',
     onchange: safe(async e => { const f = e.target.files[0]; e.target.value = ''; if (f) await importSplitwise(f, book, reload); }) });
@@ -616,32 +621,36 @@ async function entriesView(shared, book = null) {
       h('div', { className: 'emo', ariaHidden: 'true' }, book ? '🧳' : shared ? '🧺' : '👛'),
       h('h2', {}, `Nothing ${book ? 'in ' + book : shared ? 'shared' : 'here'} in ${monthName(m)} yet`),
       h('p', { className: 's' }, 'Tap + to add the first one.')),
-    shared && people.length === 2 && h('label', { className: 'btn quiet import' }, swFile, `Import a Splitwise CSV into ${book ?? EVERYDAY}`),
+    shared && people.length === 2 && h('label', { className: 'btn quiet import' }, swFile, 'Import a Splitwise CSV'),
     h('button', { className: 'fab', ariaLabel: shared ? `Add to ${book ?? 'shared'}` : 'Add entry', onclick: () => openSheet(shared, null, reload, book) }, '+'));
 }
 
-// Splitwise export → this tab. Rows already saved (same date, amount, description) are skipped, so re-importing is safe.
+// Splitwise export → a shared tab you pick (a new name makes the tab). Rows already saved (same date, amount, description) are skipped, so re-importing is safe.
 async function importSplitwise(file, book, done) {
   const sw = fromSplitwise(await file.text(), CURRENCY);
   if (!sw.entries.length) return alert(`No ${CURRENCY} entries found in that file.`);
+  // ponytail: Splitwise seems to name a group's export "<group>_<date>_export.csv"; that group is the suggested tab
+  const group = file.name.match(/^(.+?)_\d{4}-\d{2}-\d{2}_export\.csv$/i)?.[1].replace(/[-_]+/g, ' ').replace(/^./, c => c.toUpperCase());
+  const target = toBook(window.prompt('Import into which shared tab? Type a new name to make a new tab.', group ?? book ?? EVERYDAY));
+  if (target === undefined) return;
   const [a, b] = people.map(p => p.id);
   const ids = confirm(`In this Splitwise file, is "${sw.names[0]}" ${name(a)}?\n(OK = yes, Cancel = no, "${sw.names[0]}" is ${name(b)})`) ? [a, b] : [b, a];
   const dates = sw.entries.map(r => r.spent_on).sort();
   const key = r => `${r.spent_on}|${r.amount_cents}|${r.description}`;
   const seen = new Set((await fetchAll(() => sb.from('entries').select('spent_on,amount_cents,description')
     .eq('shared', true).gte('spent_on', dates[0]).lte('spent_on', dates.at(-1)).order('id'))).map(key));
-  const rows = sw.entries.filter(r => !seen.has(key(r))).map(r => ({ ...r, paid_by: ids[r.paid_by], book }));
+  const rows = sw.entries.filter(r => !seen.has(key(r))).map(r => ({ ...r, paid_by: ids[r.paid_by], book: target }));
   if (!rows.length) return alert('Everything in that file is already saved.');
   const bal = settle(sw.entries, 0, 1).bOwesA;
   const owes = c => c === 0 ? 'all square' : c > 0 ? `${sw.names[1]} owes ${sw.names[0]} ${fmt(c)}` : `${sw.names[0]} owes ${sw.names[1]} ${fmt(-c)}`;
-  if (!confirm([`Import ${rows.length} entries (${dates[0]} to ${dates.at(-1)}) into ${book ?? EVERYDAY}?`,
+  if (!confirm([`Import ${rows.length} entries (${dates[0]} to ${dates.at(-1)}) into ${target ?? EVERYDAY}?`,
     `In this file, ${owes(bal)}` + (sw.total === null ? '.' : sw.total === bal ? ', same as Splitwise.' : `, but Splitwise says ${owes(sw.total)}.`),
     sw.entries.length > rows.length && `${sw.entries.length - rows.length} already saved, skipped.`,
     sw.skipped > 0 && `${sw.skipped} rows skipped (not ${CURRENCY}, or no amount).`].filter(Boolean).join('\n\n'))) return;
   must(await sb.from('entries').insert(rows));
-  noteCats(rows);
-  alert(`Imported ${rows.length} entries. Check the Report for the balance.`);
-  done();
+  noteCats(rows); noteBooks(rows);
+  alert(`Imported ${rows.length} entries into ${target ?? EVERYDAY}. Check the Report for the balance.`);
+  target === book ? done() : location.hash = bookHref(target);
 }
 
 // ── month calendar (in the report) ──────────────────────────
