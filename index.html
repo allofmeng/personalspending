@@ -156,7 +156,11 @@
   .person dt { font-size: .875rem; color: var(--ink-soft) } .person dd { margin: 0 0 .3rem; font-size: 1.1rem }
   .sec { font-size: 1.2rem; margin: 2rem .25rem .6rem }
   .bars { display: grid; gap: .7rem; background: var(--paper); border-radius: 22px; padding: 1rem 1.1rem }
-  .bar { display: grid; grid-template-columns: 1.6rem 1fr; gap: .6rem; align-items: center }
+  .bar summary { display: grid; grid-template-columns: 1.6rem 1fr .8rem; gap: .6rem; align-items: center; cursor: pointer; border-radius: 10px }
+  .bar summary::-webkit-details-marker { display: none }
+  .bar summary::after { content: '›'; font-weight: 700; text-align: center; color: var(--ink-soft) }
+  .bar[open] summary::after { transform: rotate(90deg) }
+  .bar .list { margin-top: .5rem }
   .bar .bl { display: flex; justify-content: space-between; gap: .5rem }
   .track { height: .6rem; border-radius: 999px; background: var(--butter); overflow: hidden; margin-top: .2rem }
   .track i { display: block; height: 100%; border-radius: 999px; background: var(--ink) }
@@ -739,12 +743,15 @@ async function reportView() {
 
   const bars = rows => {
     const cats = {};
-    rows.filter(r => r.kind === 'expense' && r.category !== SETTLE).forEach(r => cats[r.category] = (cats[r.category] || 0) + r.amount_cents);
-    const list = Object.entries(cats).sort((x, y) => y[1] - x[1]);
-    return list.map(([c, v]) => h('div', { className: 'bar' },
-      h('span', { ariaHidden: 'true' }, icon(c)),
-      h('div', {}, h('div', { className: 'bl' }, h('span', {}, c), h('span', { className: 'amt' }, fmt(v))),
-        h('div', { className: 'track' }, h('i', { style: `width:${v / list[0][1] * 100}%` })))));
+    rows.filter(r => r.kind === 'expense' && r.category !== SETTLE).forEach(r => (cats[r.category] ||= []).push(r));
+    const list = Object.entries(cats).map(([c, rs]) => [c, sum(rs, 'expense'), rs]).sort((x, y) => y[1] - x[1]);
+    return list.map(([c, v, rs]) => h('details', { className: 'bar' },
+      h('summary', {},
+        h('span', { ariaHidden: 'true' }, icon(c)),
+        h('div', {}, h('div', { className: 'bl' }, h('span', {}, c), h('span', { className: 'amt' }, fmt(v))),
+          h('div', { className: 'track' }, h('i', { style: `width:${v / list[0][1] * 100}%` })))),
+      h('div', { className: 'list' }, rs.map(r => itemRow(r, () => openSheet(r.shared, r, reportView),
+        h('div', { className: 's' }, dayName(r.spent_on) + (r.shared ? `, ${name(r.paid_by)} paid` + (r.book ? `, ${r.book}` : '') : '')))))));
   };
   const sharedBars = bars(shared), myBars = bars(mine);
   const myShare = me.id === a ? spend.aShare : spend.bShare, mySpent = sum(mine, 'expense'), myIncome = sum(mine, 'income');
